@@ -12,6 +12,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- Lucide Icons -->
     <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Custom Styles -->
+    <link rel="stylesheet" href="style.css">
     <script>
         tailwind.config = {
             theme: {
@@ -23,15 +25,6 @@
             }
         }
     </script>
-    <style>
-        ::-webkit-scrollbar { width: 6px; height: 6px; }
-        ::-webkit-scrollbar-track { background: #f8fafc; }
-        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
-        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
-        input[type=number]::-webkit-inner-spin-button,
-        input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-        input[type=number] { -moz-appearance: textfield; }
-    </style>
 </head>
 <body class="bg-slate-100 text-slate-800 font-sans antialiased selection:bg-emerald-200 selection:text-emerald-900 pb-10">
 
@@ -50,7 +43,7 @@
                     </div>
                 </div>
 
-                <!-- Right Status & Config -->
+                <!-- Right Status & Actions -->
                 <div class="flex items-center gap-2">
                     <!-- Connection Status Pill -->
                     <div id="db-status-badge" class="px-2.5 py-1.5 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center gap-1.5">
@@ -70,6 +63,12 @@
                         <i data-lucide="database" class="w-4 h-4"></i>
                         <span class="hidden md:inline">ตั้งค่าฐานข้อมูล</span>
                     </button>
+
+                    <!-- Add New Product Button -->
+                    <button onclick="openAddProductModal()" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-xl transition flex items-center gap-1.5 text-xs font-bold shadow-xs">
+                        <i data-lucide="plus" class="w-4 h-4"></i>
+                        <span>เพิ่มสินค้า</span>
+                    </button>
                 </div>
             </div>
         </div>
@@ -79,11 +78,11 @@
     <div id="toast-container" class="fixed bottom-5 right-4 left-4 sm:left-auto z-50 flex flex-col items-center sm:items-end gap-2 pointer-events-none"></div>
 
     <!-- ===================================================================== -->
-    <!-- MAIN VIEW: WALK-THROUGH SHELF CHECK (เดินเช็คหน้าร้านด้วยนิ้วเดียว) -->
+    <!-- MAIN VIEW: WALK-THROUGH SHELF CHECK -->
     <!-- ===================================================================== -->
     <main id="view-quickcheck" class="max-w-7xl mx-auto p-3 sm:p-5 space-y-3">
 
-        <!-- Prominent Seed Banner (Shown when connected to Supabase and products table is empty) -->
+        <!-- Prominent Seed Banner -->
         <div id="empty-db-banner" class="hidden bg-gradient-to-r from-emerald-600 to-teal-700 text-white p-4 sm:p-5 rounded-2xl shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div class="space-y-1">
                 <div class="flex items-center gap-2 font-bold text-base">
@@ -111,7 +110,7 @@
                 </button>
             </div>
 
-            <!-- Category Pills (Large Touch Targets) -->
+            <!-- Category Pills -->
             <div class="flex items-center gap-1.5 overflow-x-auto pb-1">
                 <button onclick="setQcCategory('ALL')" id="cat-pill-ALL" class="cat-pill px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-white whitespace-nowrap transition">
                     ทั้งหมด (<span id="pill-all-count">0</span>)
@@ -157,7 +156,7 @@
             <p class="text-xs text-slate-500 font-medium">กำลังโหลดข้อมูลสต๊อก...</p>
         </div>
 
-        <!-- Touch-Friendly Cards Grid (Clean: Brand, Product Name/Formula/Size & Counter Only) -->
+        <!-- Touch-Friendly Cards Grid -->
         <div id="qc-cards-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
             <!-- Product Cards injected by JS -->
         </div>
@@ -237,612 +236,94 @@
         </div>
     </div>
 
-    <script>
-        // =========================================================================
-        // 1. SUPABASE CONFIGURATION (สามารถวาง URL และ KEY ตรงนี้ได้เลย หรือกรอกผ่านหน้าเว็บ)
-        // =========================================================================
-        const DEFAULT_SUPABASE_URL = 'https://zdqikopojespysbccpgd.supabase.co'; // เช่น 'https://xxxxxxxxxxxx.supabase.co'
-        const DEFAULT_SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpkcWlrb3BvamVzcHlzYmNjcGdkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcxNzIyMzEsImV4cCI6MjExMjc0ODIzMX0.YzwrMzdfp7c6wo5UdMI4HGS9uJLKONtNijoy8uCRSNQ'; // เช่น 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...'
-
-        const CONFIG_STORAGE_KEY = 'petshop_supabase_config_v1';
-
-        function getSupabaseConfig() {
-            if (DEFAULT_SUPABASE_URL && DEFAULT_SUPABASE_KEY) {
-                return { url: DEFAULT_SUPABASE_URL.trim(), key: DEFAULT_SUPABASE_KEY.trim() };
-            }
-            try {
-                const saved = localStorage.getItem(CONFIG_STORAGE_KEY);
-                if (saved) return JSON.parse(saved);
-            } catch (e) {}
-            return { url: '', key: '' };
-        }
-
-        // =========================================================================
-        // 2. INITIAL MASTER PRODUCTS (128 ITEMS - 4 CATEGORIES, VERIFIED NAMES + BACKEND METADATA)
-        // =========================================================================
-        const INITIAL_PRODUCTS = [
-            // ================= หมวด 1: อาหารสุนัข (41 รายการ) =================
-            { category: 'อาหารสุนัข', brand: 'SmartHeart', name: 'เพาช์สุนัข ไก่+ตับในเยลลี่ 130g', unit: 'ซอง', stock: 24, min_stock: 6, barcode: '8850477837515', cost_price: 20.00 },
-            { category: 'อาหารสุนัข', brand: 'SmartHeart', name: 'เพาช์สุนัข เนื้อชิ้นในเกรวี่ 130g', unit: 'ซอง', stock: 18, min_stock: 6, barcode: '8850477816510', cost_price: 20.00 },
-            { category: 'อาหารสุนัข', brand: 'SmartHeart', name: 'เพาช์สุนัข ไก่ชิ้นในเกรวี่ 130g', unit: 'ซอง', stock: 15, min_stock: 6, barcode: '8850477833517', cost_price: 20.00 },
-            { category: 'อาหารสุนัข', brand: 'SmartHeart', name: 'เพาช์สุนัข ไก่อบรมควัน 130g', unit: 'ซอง', stock: 12, min_stock: 6, barcode: '8850477002999', cost_price: 20.00 },
-            { category: 'อาหารสุนัข', brand: 'SmartHeart', name: 'เพาช์สุนัข แซลมอล 130g', unit: 'ซอง', stock: 14, min_stock: 6, barcode: '8850477014923', cost_price: 20.00 },
-            { category: 'อาหารสุนัข', brand: 'SmartHeart', name: 'เพาช์สุนัข เนื้อไก่ชิ้น+เบคอนไข่ 120g', unit: 'ซอง', stock: 12, min_stock: 6, barcode: '8850477018112', cost_price: 20.00 },
-            { category: 'อาหารสุนัข', brand: 'SmartHeart', name: 'เพาช์สุนัข เนื้อวัวชิ้นบูลโกกิ 120g', unit: 'ซอง', stock: 10, min_stock: 6, barcode: '8850477018150', cost_price: 20.00 },
-            { category: 'อาหารสุนัข', brand: 'SmartHeart', name: 'เพาช์สุนัข เทอริยากิ 120g', unit: 'ซอง', stock: 12, min_stock: 6, barcode: '8850477022867', cost_price: 20.00 },
-            { category: 'อาหารสุนัข', brand: 'SmartHeart', name: 'เพาช์สุนัข เป็ดย่าง 120g', unit: 'ซอง', stock: 4, min_stock: 6, barcode: '8850477023499', cost_price: 20.00 },
-            { category: 'อาหารสุนัข', brand: 'SmartHeart', name: 'เพาช์ลูกสุนัข ไก่ชิ้นในเกรวี่ 130g', unit: 'ซอง', stock: 16, min_stock: 6, barcode: '8850477833500', cost_price: 20.00 },
-            { category: 'อาหารสุนัข', brand: 'SmartHeart', name: 'เพาช์ลูกสุนัข เนื้อวัวและตับบด 130g', unit: 'ซอง', stock: 12, min_stock: 6, barcode: 'INT-001', cost_price: 20.00 },
-            { category: 'อาหารสุนัข', brand: 'SmartHeart', name: 'เพาช์ลูกสุนัข เนื้อไก่พร้อมผักและนมแพะ 130g', unit: 'ซอง', stock: 14, min_stock: 6, barcode: '8850477006140', cost_price: 20.00 },
-            { category: 'อาหารสุนัข', brand: 'SmartHeart', name: 'อาหารสุนัขเล็ก ไก่+ตับ กระสอบ 20Kg', unit: 'กระสอบ', stock: 3, min_stock: 1, barcode: '8850477001008', cost_price: 1215.00 },
-            { category: 'อาหารสุนัข', brand: 'SmartHeart', name: 'อาหารสุนัขเล็ก ไก่+ตับ ตักแบ่งขาย 1Kg', unit: 'กก.', stock: 12, min_stock: 5, barcode: 'BULK-8850477001008', cost_price: 60.75 },
-            { category: 'อาหารสุนัข', brand: 'SmartHeart', name: 'อาหารสุนัขโต ไก่+ตับ กระสอบ 20Kg', unit: 'กระสอบ', stock: 4, min_stock: 1, barcode: '8850477803206', cost_price: 1000.00 },
-            { category: 'อาหารสุนัข', brand: 'SmartHeart', name: 'อาหารสุนัขโต ไก่+ตับ ตักแบ่งขาย 1Kg', unit: 'กก.', stock: 15, min_stock: 5, barcode: 'BULK-8850477803206', cost_price: 50.00 },
-            { category: 'อาหารสุนัข', brand: 'Pedigree', name: 'เพาช์ลูกสุนัข ไก่ชิ้น+เกรวี่ 130g', unit: 'ซอง', stock: 24, min_stock: 6, barcode: '9334214028675', cost_price: 20.42 },
-            { category: 'อาหารสุนัข', brand: 'Pedigree', name: 'เพาช์ลูกสุนัข วัวไข่ผัก 130g', unit: 'ซอง', stock: 18, min_stock: 6, barcode: '28853301006020', cost_price: 20.42 },
-            { category: 'อาหารสุนัข', brand: 'Pedigree', name: 'เพาช์ลูกสุนัข ไก่ตับไข่บดผัก 130g', unit: 'ซอง', stock: 12, min_stock: 6, barcode: '28853301000318', cost_price: 20.42 },
-            { category: 'อาหารสุนัข', brand: 'Pedigree', name: 'เพาช์สุนัขโต เนื้อชิ้นในเกรวี่ 130g', unit: 'ซอง', stock: 20, min_stock: 6, barcode: '28853301530013', cost_price: 20.42 },
-            { category: 'อาหารสุนัข', brand: 'Pedigree', name: 'เพาช์สุนัขโต ไก่ชิ้นในเกรวี่ 130g', unit: 'ซอง', stock: 22, min_stock: 6, barcode: '28853301530020', cost_price: 20.42 },
-            { category: 'อาหารสุนัข', brand: 'Pedigree', name: 'เพาช์สุนัขโต ไก่ตับในเกรวี่ 130g', unit: 'ซอง', stock: 15, min_stock: 6, barcode: '28853301530044', cost_price: 20.42 },
-            { category: 'อาหารสุนัข', brand: 'Pedigree', name: 'เพาช์สุนัขโต เนื้อวัวไก่ชิ้นเกรวี่ 130g', unit: 'ซอง', stock: 12, min_stock: 6, barcode: '28853301530037', cost_price: 20.42 },
-            { category: 'อาหารสุนัข', brand: 'Pedigree', name: 'เพาช์สุนัขโต เนื้อวัวตุ๋นบดผัก 130g', unit: 'ซอง', stock: 12, min_stock: 6, barcode: '28853301530297', cost_price: 20.42 },
-            { category: 'อาหารสุนัข', brand: 'Pedigree', name: 'เพาช์สุนัขโต ตับย่างบดผัก 130g', unit: 'ซอง', stock: 5, min_stock: 6, barcode: '28853301530303', cost_price: 20.42 },
-            { category: 'อาหารสุนัข', brand: 'Pedigree', name: 'อาหารลูกสุนัข ตับและผัก 1.5Kg', unit: 'ถุง', stock: 6, min_stock: 2, barcode: '18853301131992', cost_price: 135.00 },
-            { category: 'อาหารสุนัข', brand: 'Pedigree', name: 'อาหารลูกสุนัข สูตรหย่านม 1.5Kg', unit: 'ถุง', stock: 6, min_stock: 2, barcode: '18853301131978', cost_price: 135.00 },
-            { category: 'อาหารสุนัข', brand: 'Pedigree', name: 'อาหารลูกสุนัข สูตรไก่และไข่ 1.5Kg', unit: 'ถุง', stock: 6, min_stock: 2, barcode: '19310022705707', cost_price: 135.00 },
-            { category: 'อาหารสุนัข', brand: 'Pedigree', name: 'อาหารสุนัขโต ตับ 1.5Kg', unit: 'ถุง', stock: 6, min_stock: 2, barcode: '19334214022984', cost_price: 154.50 },
-            { category: 'อาหารสุนัข', brand: 'Pedigree', name: 'อาหารสุนัขโต เนื้อวัว 1.5Kg', unit: 'ถุง', stock: 6, min_stock: 2, barcode: '19334214022922', cost_price: 154.50 },
-            { category: 'อาหารสุนัข', brand: 'Pedigree', name: 'อาหารสุนัขโต ไก่+ผัก 1.5Kg', unit: 'ถุง', stock: 6, min_stock: 2, barcode: '19334214022953', cost_price: 154.50 },
-            { category: 'อาหารสุนัข', brand: 'Hong Hong', name: 'เพาช์ลูกสุนัข ไก่ไข่นมแพะเยลลี่ 130g', unit: 'ซอง', stock: 48, min_stock: 12, barcode: '18859160402341', cost_price: 13.02 },
-            { category: 'อาหารสุนัข', brand: 'Hong Hong', name: 'เพาช์สุนัข ไก่ตับเกรวี่ 130g', unit: 'ซอง', stock: 48, min_stock: 12, barcode: '18859160402389', cost_price: 13.02 },
-            { category: 'อาหารสุนัข', brand: 'Apro I.Q.', name: 'อาหารสุนัขเปียกกระป๋อง ไก่ 400g', unit: 'กระป๋อง', stock: 24, min_stock: 6, barcode: '18850477023526', cost_price: 28.13 },
-            { category: 'อาหารสุนัข', brand: 'Oliver Gold', name: 'อาหารสุนัขทอย แกะข้าว 1Kg', unit: 'ถุง', stock: 10, min_stock: 3, barcode: '8854134024003', cost_price: 50.00 },
-            { category: 'อาหารสุนัข', brand: 'Oliver', name: 'อาหารสุนัขโต แกะข้าว 1Kg', unit: 'ถุง', stock: 11, min_stock: 3, barcode: '8854134023303', cost_price: 49.00 },
-            { category: 'อาหารสุนัข', brand: 'Oliver', name: 'อาหารสุนัขทอย แกะข้าว ม่วงหน้าใหม่ 1Kg', unit: 'ถุง', stock: 10, min_stock: 3, barcode: '8854134023402', cost_price: 49.00 },
-            { category: 'อาหารสุนัข', brand: 'JerHigh', name: 'Chicken 60g', unit: 'ซอง', stock: 12, min_stock: 4, barcode: '8851759911398', cost_price: 35.00 },
-            { category: 'อาหารสุนัข', brand: 'JerHigh', name: 'Beef Stick 60g', unit: 'ซอง', stock: 12, min_stock: 4, barcode: '8851759711202', cost_price: 35.00 },
-            { category: 'อาหารสุนัข', brand: 'JerHigh', name: 'Carrot Stick 60g', unit: 'ซอง', stock: 12, min_stock: 4, barcode: '8851759932010', cost_price: 35.00 },
-            { category: 'อาหารสุนัข', brand: 'JerHigh', name: 'Bacon 60g', unit: 'ซอง', stock: 12, min_stock: 4, barcode: '8851759911381', cost_price: 35.00 },
-
-            // ================= หมวด 2: อาหารแมว (63 รายการ) =================
-            { category: 'อาหารแมว', brand: 'Royal Canin', name: 'อาหารแมวโต Fit 32 400g', unit: 'ถุง', stock: 6, min_stock: 2, barcode: '3182550702157', cost_price: 115.00 },
-            { category: 'อาหารแมว', brand: 'Royal Canin', name: 'อาหารแมวโต Indoor 400g', unit: 'ถุง', stock: 6, min_stock: 2, barcode: '3182550704618', cost_price: 148.00 },
-            { category: 'อาหารแมว', brand: 'Royal Canin', name: 'อาหารลูกแมว Babycat 400g', unit: 'ถุง', stock: 5, min_stock: 2, barcode: '3182550707305', cost_price: 175.00 },
-            { category: 'อาหารแมว', brand: 'Kaniva', name: 'อาหารแมว Indoor แซลมอล 1.3Kg', unit: 'ถุง', stock: 6, min_stock: 2, barcode: '18859739210674', cost_price: 200.83 },
-            { category: 'อาหารแมว', brand: 'Purina One', name: 'อาหารแมวโต เลี้ยงในบ้าน 1.3Kg', unit: 'ถุง', stock: 4, min_stock: 2, barcode: '08850127063370', cost_price: 282.50 },
-            { category: 'อาหารแมว', brand: 'Purina One', name: 'อาหารแมวโต แซลมอน 1.2Kg', unit: 'ถุง', stock: 4, min_stock: 2, barcode: '08850127063387', cost_price: 282.50 },
-            { category: 'อาหารแมว', brand: 'Me-O', name: 'อาหารแมวโต ปลาทู กระสอบ 20Kg', unit: 'กระสอบ', stock: 3, min_stock: 1, barcode: '8850477054202', cost_price: 1317.00 },
-            { category: 'อาหารแมว', brand: 'Me-O', name: 'อาหารแมวโต ปลาทู ตักแบ่งขาย 1Kg', unit: 'กก.', stock: 18, min_stock: 5, barcode: 'BULK-8850477054202', cost_price: 65.85 },
-            { category: 'อาหารแมว', brand: 'Me-O', name: 'อาหารแมว 7+ ทูน่า 1.1Kg', unit: 'ถุง', stock: 6, min_stock: 2, barcode: 'INT-002', cost_price: 120.00 },
-            { category: 'อาหารแมว', brand: 'Me-O', name: 'อาหารแมวโต แซลมอล 1Kg', unit: 'ถุง', stock: 20, min_stock: 5, barcode: 'INT-003', cost_price: 74.75 },
-            { category: 'อาหารแมว', brand: 'Me-O', name: 'อาหารแมวโต ปลาทูน่า 1Kg', unit: 'ถุง', stock: 20, min_stock: 5, barcode: 'INT-004', cost_price: 74.75 },
-            { category: 'อาหารแมว', brand: 'Me-O', name: 'อาหารแมวโต โกเม่ กระสอบ 19Kg', unit: 'กระสอบ', stock: 2, min_stock: 1, barcode: '8850477552203', cost_price: 1317.00 },
-            { category: 'อาหารแมว', brand: 'Me-O', name: 'อาหารแมวโต โกเม่ ตักแบ่งขาย 1Kg', unit: 'กก.', stock: 14, min_stock: 5, barcode: 'BULK-8850477552203', cost_price: 69.32 },
-            { category: 'อาหารแมว', brand: 'Me-O', name: 'เพาช์แมว ทูน่าแซลมอล 85g', unit: 'ซอง', stock: 48, min_stock: 12, barcode: '18859160402303', cost_price: 8.58 },
-            { category: 'อาหารแมว', brand: 'Me-O', name: 'เพาช์แมว ทูน่า 85g', unit: 'ซอง', stock: 48, min_stock: 12, barcode: '18859160401054', cost_price: 8.58 },
-            { category: 'อาหารแมว', brand: 'Me-O', name: 'อาหารแมวกระป๋อง ปลาทู+ปลาซาร์ดีน 400g', unit: 'กระป๋อง', stock: 24, min_stock: 6, barcode: '18850477028644', cost_price: 33.54 },
-            { category: 'อาหารแมว', brand: 'Me-O', name: 'อาหารแมวกระป๋อง ทูน่าไก่เยลลี่ 400g', unit: 'กระป๋อง', stock: 24, min_stock: 6, barcode: '18850477009223', cost_price: 33.54 },
-            { category: 'อาหารแมว', brand: 'Me-O', name: 'อาหารแมวกระป๋อง ทูน่า ฟ้า 400g', unit: 'กระป๋อง', stock: 24, min_stock: 6, barcode: '18850477517407', cost_price: 33.54 },
-            { category: 'อาหารแมว', brand: 'Me-O', name: 'ขนมแมว รสกุ้ง 50g', unit: 'ซอง', stock: 24, min_stock: 6, barcode: '18850477012407', cost_price: 21.25 },
-            { category: 'อาหารแมว', brand: 'Me-O Gold', name: 'แมวเลีย ต้านอนุมูลอิสระ 15g แพ็ค 4', unit: 'แพ็ค', stock: 36, min_stock: 8, barcode: 'INT-005', cost_price: 35.56 },
-            { category: 'อาหารแมว', brand: 'Me-O Gold', name: 'แมวเลีย ทูน่าพลัสไบโอติกทางเดินอาหาร 15g แพ็ค 4', unit: 'แพ็ค', stock: 36, min_stock: 8, barcode: '18850477008622', cost_price: 35.56 },
-            { category: 'อาหารแมว', brand: 'Me-O Gold', name: 'แมวเลีย ทูน่าพลัสไบโอตินบำรุงผิวขน 15g แพ็ค 4', unit: 'แพ็ค', stock: 36, min_stock: 8, barcode: '18850477008639', cost_price: 35.56 },
-            { category: 'อาหารแมว', brand: 'Me-O Gold', name: 'แมวเลีย ทูน่าพลัสทอรีนบำรุงสายตา 15g แพ็ค 4', unit: 'แพ็ค', stock: 36, min_stock: 8, barcode: '18850477008615', cost_price: 35.56 },
-            { category: 'อาหารแมว', brand: 'Maxima', name: 'อาหารแมว กระสอบ 15Kg', unit: 'กระสอบ', stock: 5, min_stock: 2, barcode: '8857104030080', cost_price: 940.00 },
-            { category: 'อาหารแมว', brand: 'Maxima', name: 'อาหารแมว ตักแบ่งขาย 1Kg', unit: 'กก.', stock: 15, min_stock: 5, barcode: 'BULK-8857104030080', cost_price: 62.67 },
-            { category: 'อาหารแมว', brand: 'Apro I.Q.', name: 'อาหารแมว 3Mix กระสอบ 20Kg', unit: 'กระสอบ', stock: 2, min_stock: 1, barcode: 'INT-006', cost_price: 995.00 },
-            { category: 'อาหารแมว', brand: 'Apro I.Q.', name: 'อาหารแมว 8Kg', unit: 'กระสอบ', stock: 4, min_stock: 2, barcode: '8850477320086', cost_price: 415.00 },
-            { category: 'อาหารแมว', brand: 'Apro I.Q.', name: 'อาหารแมว กระสอบ 20Kg', unit: 'กระสอบ', stock: 2, min_stock: 1, barcode: '8850477320208', cost_price: 915.00 },
-            { category: 'อาหารแมว', brand: 'Apro I.Q.', name: 'อาหารแมว ตักแบ่งขาย 1Kg', unit: 'กก.', stock: 10, min_stock: 5, barcode: 'BULK-8850477320208', cost_price: 45.75 },
-            { category: 'อาหารแมว', brand: 'Kin-D', name: 'อาหารแมว ปลาทู กระสอบ 20Kg', unit: 'กระสอบ', stock: 2, min_stock: 1, barcode: 'INT-007', cost_price: 646.00 },
-            { category: 'อาหารแมว', brand: 'Kin-D', name: 'อาหารแมว ปลาทู ตักแบ่งขาย 1Kg', unit: 'กก.', stock: 16, min_stock: 5, barcode: 'BULK-INT-007', cost_price: 32.30 },
-            { category: 'อาหารแมว', brand: 'Catty Cat', name: 'อาหารแมว ทะเล ม่วง กระสอบ 20Kg', unit: 'กระสอบ', stock: 2, min_stock: 1, barcode: 'INT-008', cost_price: 799.00 },
-            { category: 'อาหารแมว', brand: 'Catty Cat', name: 'อาหารแมว ทะเล ม่วง ตักแบ่งขาย 1Kg', unit: 'กก.', stock: 12, min_stock: 5, barcode: 'BULK-INT-008', cost_price: 39.95 },
-            { category: 'อาหารแมว', brand: 'Ostech', name: 'อาหารแมว กระสอบ 20Kg', unit: 'กระสอบ', stock: 2, min_stock: 1, barcode: 'INT-009', cost_price: 1005.00 },
-            { category: 'อาหารแมว', brand: 'Ostech', name: 'อาหารแมว ตักแบ่งขาย 1Kg', unit: 'กก.', stock: 10, min_stock: 5, barcode: 'BULK-INT-009', cost_price: 50.25 },
-            { category: 'อาหารแมว', brand: 'Cat n joy', name: 'อาหารแมวโต ปลาทู กระสอบ 20Kg', unit: 'กระสอบ', stock: 2, min_stock: 1, barcode: 'INT-010', cost_price: 1300.00 },
-            { category: 'อาหารแมว', brand: 'Cat n joy', name: 'อาหารแมวโต ปลาทู ตักแบ่งขาย 1Kg', unit: 'กก.', stock: 10, min_stock: 5, barcode: 'BULK-INT-010', cost_price: 65.00 },
-            { category: 'อาหารแมว', brand: 'Buzz Magic Meal', name: 'เพาช์แมว ไก่+กุ้งซอฟต์เจลลี่ 70g', unit: 'ซอง', stock: 48, min_stock: 12, barcode: '8859760404489', cost_price: 14.58 },
-            { category: 'อาหารแมว', brand: 'Buzz Magic Meal', name: 'เพาช์แมว ไก่+กุ้งเกรวี่ 70g', unit: 'ซอง', stock: 48, min_stock: 12, barcode: '8859760304482', cost_price: 14.58 },
-            { category: 'อาหารแมว', brand: 'Buzz Magic Meal', name: 'เพาช์แมว ไก่+ทูน่าซอฟต์เจลลี่ 70g', unit: 'ซอง', stock: 48, min_stock: 12, barcode: '8859760403482', cost_price: 14.58 },
-            { category: 'อาหารแมว', brand: 'Buzz Magic Meal', name: 'เพาช์แมว ไก่+ทูน่าเกรวี่ 70g', unit: 'ซอง', stock: 48, min_stock: 12, barcode: '8859760303485', cost_price: 14.58 },
-            { category: 'อาหารแมว', brand: 'Buzz Magic Meal', name: 'เพาช์แมว ไก่+แซลม่อนซอฟต์เจลลี่ 70g', unit: 'ซอง', stock: 48, min_stock: 12, barcode: '8859760402485', cost_price: 14.58 },
-            { category: 'อาหารแมว', brand: 'Buzz Magic Meal', name: 'เพาช์แมว ไก่+แซลม่อนปาเต้โคลอสตรุ้ม 70g', unit: 'ซอง', stock: 48, min_stock: 12, barcode: '8859760501485', cost_price: 14.58 },
-            { category: 'อาหารแมว', brand: 'Buzz Magic Meal', name: 'เพาช์แมว ไก่+แซลม่อนเกรวี่ 70g', unit: 'ซอง', stock: 48, min_stock: 12, barcode: '8859760302488', cost_price: 14.58 },
-            { category: 'อาหารแมว', brand: 'Buzz Magic Meal', name: 'เพาช์แมว ไก่ซอฟต์เจลลี่ 70g', unit: 'ซอง', stock: 48, min_stock: 12, barcode: '8859760401488', cost_price: 14.58 },
-            { category: 'อาหารแมว', brand: 'Buzz Magic Meal', name: 'เพาช์แมว ไก่เกรวี่ 70g', unit: 'ซอง', stock: 48, min_stock: 12, barcode: '8859760301481', cost_price: 14.58 },
-            { category: 'อาหารแมว', brand: 'Hi-Life', name: 'อาหารแมวกระป๋อง ฟิชทรีโอ้ 400g', unit: 'กระป๋อง', stock: 12, min_stock: 4, barcode: '18850511929401', cost_price: 22.08 },
-            { category: 'อาหารแมว', brand: 'Whiskas', name: 'อาหารแมวกระป๋อง ทะเล 400g', unit: 'กระป๋อง', stock: 24, min_stock: 6, barcode: '18851393007010', cost_price: 41.67 },
-            { category: 'อาหารแมว', brand: 'Whiskas', name: 'อาหารแมวกระป๋อง ทูน่า 400g', unit: 'กระป๋อง', stock: 24, min_stock: 6, barcode: '18851393007003', cost_price: 41.67 },
-            { category: 'อาหารแมว', brand: 'Whiskas', name: 'อาหารแมวกระป๋อง ซาร์ดีน 400g', unit: 'กระป๋อง', stock: 24, min_stock: 6, barcode: '19310022807111', cost_price: 41.67 },
-            { category: 'อาหารแมว', brand: 'Pet8', name: 'อาหารแมวกระป๋อง ทูน่าในเยลลี่ 400g', unit: 'กระป๋อง', stock: 24, min_stock: 6, barcode: '18852084173410', cost_price: 23.50 },
-            { category: 'อาหารแมว', brand: 'Pet8', name: 'อาหารแมวกระป๋อง ทูน่าปลาหมึกเจลลี่ 400g', unit: 'กระป๋อง', stock: 24, min_stock: 6, barcode: '18852523010467', cost_price: 23.50 },
-            { category: 'อาหารแมว', brand: 'Pet8', name: 'อาหารแมวกระป๋อง ทูน่ากุ้งเยลลี่ 400g', unit: 'กระป๋อง', stock: 24, min_stock: 6, barcode: '18852084173434', cost_price: 23.50 },
-            { category: 'อาหารแมว', brand: 'Toro', name: 'ปลาชิ้น ทูน่า 30g', unit: 'ซอง', stock: 14, min_stock: 5, barcode: '8859160401750', cost_price: 2.50 },
-            { category: 'อาหารแมว', brand: 'Toro', name: 'ปลาชิ้น ทูน่าคัตสึโอะ 30g', unit: 'ซอง', stock: 12, min_stock: 5, barcode: 'INT-011', cost_price: 2.50 },
-            { category: 'อาหารแมว', brand: 'Toro', name: 'ปลาชิ้น ทูน่าหอย 30g', unit: 'ซอง', stock: 12, min_stock: 5, barcode: 'INT-012', cost_price: 2.50 },
-            { category: 'อาหารแมว', brand: 'Toro Health Booster', name: 'แมวเลีย กระดูกและข้อ ทูน่ากีวี่ 14g', unit: 'ซอง', stock: 30, min_stock: 10, barcode: '8859160404706', cost_price: 10.50 },
-            { category: 'อาหารแมว', brand: 'Toro Health Booster', name: 'แมวเลีย ระบบปัสสาวะ ไก่แครนเบอร์รี่ 14g', unit: 'ซอง', stock: 30, min_stock: 10, barcode: '8859160404676', cost_price: 10.50 },
-            { category: 'อาหารแมว', brand: 'Toro Health Booster', name: 'แมวเลีย บำรุงเลือด ทูน่าทับทิม 14g', unit: 'ซอง', stock: 30, min_stock: 10, barcode: '8859160404690', cost_price: 10.50 },
-            { category: 'อาหารแมว', brand: 'Toro Health Booster', name: 'แมวเลีย ผิวหนังและขน แซลม่อนสตอเบอร์รี่ 14g', unit: 'ซอง', stock: 30, min_stock: 10, barcode: '8859160404645', cost_price: 10.50 },
-            { category: 'อาหารแมว', brand: 'Toro Health Booster', name: 'แมวเลีย ย่อยอาหาร แซลม่อนบลูเบอร์รี่ 14g', unit: 'ซอง', stock: 30, min_stock: 10, barcode: '8859160404669', cost_price: 10.50 },
-            { category: 'อาหารแมว', brand: 'Toro Health Booster', name: 'แมวเลีย เสริมภูมิ ทูน่ามิกซ์เบอร์รี่ 14g', unit: 'ซอง', stock: 30, min_stock: 10, barcode: '8859160404652', cost_price: 10.50 },
-            { category: 'อาหารแมว', brand: 'Toro Health Booster', name: 'แมวเลีย ไต ไก่แอปเปิ้ล 14g', unit: 'ซอง', stock: 30, min_stock: 10, barcode: '8859160404683', cost_price: 10.50 },
-
-            // ================= หมวด 3: นมแพะและอาหารสัตว์อื่นๆ (7 รายการ) =================
-            { category: 'นมแพะและอาหารสัตว์อื่นๆ', brand: 'ศิริชัย', name: 'นมแพะสเตอริไลส์ 400ml', unit: 'กระป๋อง', stock: 12, min_stock: 4, barcode: 'INT-013', cost_price: 52.92 },
-            { category: 'นมแพะและอาหารสัตว์อื่นๆ', brand: 'Optimum', name: 'อาหารเต่า 40g', unit: 'ซอง', stock: 12, min_stock: 4, barcode: '28850477126408', cost_price: 25.83 },
-            { category: 'นมแพะและอาหารสัตว์อื่นๆ', brand: 'Optimum', name: 'อาหารปลาคาร์พ เม็ด M น้ำเงิน 1.5Kg', unit: 'ถุง', stock: 6, min_stock: 2, barcode: '18850477163154', cost_price: 194.17 },
-            { category: 'นมแพะและอาหารสัตว์อื่นๆ', brand: 'Lucky', name: 'อาหารปลาสวยงาม เม็ด B กระสอบ 20Kg', unit: 'กระสอบ', stock: 2, min_stock: 1, barcode: 'INT-014', cost_price: 815.00 },
-            { category: 'นมแพะและอาหารสัตว์อื่นๆ', brand: 'CP', name: '9922 อาหารปลาดุกใหญ่ กระสอบ 20Kg', unit: 'กระสอบ', stock: 3, min_stock: 1, barcode: '00600682', cost_price: 450.00 },
-            { category: 'นมแพะและอาหารสัตว์อื่นๆ', brand: 'เอราวัณ', name: 'C5 อาหารไก่โต 5Kg', unit: 'ถุง', stock: 5, min_stock: 2, barcode: '00600071', cost_price: 90.00 },
-            { category: 'นมแพะและอาหารสัตว์อื่นๆ', brand: 'เอราวัณ', name: 'C5 อาหารไก่เล็ก กระสอบ 30Kg', unit: 'กระสอบ', stock: 2, min_stock: 1, barcode: '00600552', cost_price: 455.00 },
-
-            // ================= หมวด 4: อุปกรณ์/แชมพู (17 รายการ) =================
-            { category: 'อุปกรณ์/แชมพู', brand: 'Bearing', name: 'แชมพู สีขาว สูตรทุกสายพันธุ์ 150cc', unit: 'ขวด', stock: 4, min_stock: 2, barcode: '8850292514011', cost_price: 48.15 },
-            { category: 'อุปกรณ์/แชมพู', brand: 'Bearing', name: 'แชมพู สีชมพู สูตรสุนัขขนฟู 150cc', unit: 'ขวด', stock: 4, min_stock: 2, barcode: '8850292516015', cost_price: 48.15 },
-            { category: 'อุปกรณ์/แชมพู', brand: 'Bearing', name: 'แชมพู สีน้ำตาล สูตรขนสั้น 150cc', unit: 'ขวด', stock: 4, min_stock: 2, barcode: '8850292512017', cost_price: 48.15 },
-            { category: 'อุปกรณ์/แชมพู', brand: 'Bearing', name: 'แชมพู สีส้ม สูตรดั้งเดิม/เห็บหมัด 150cc', unit: 'ขวด', stock: 5, min_stock: 2, barcode: '8850292511010', cost_price: 48.15 },
-            { category: 'อุปกรณ์/แชมพู', brand: 'Bearing', name: 'แชมพู สีเขียว สูตรขนยาว 150cc', unit: 'ขวด', stock: 4, min_stock: 2, barcode: '8850292513014', cost_price: 48.15 },
-            { category: 'อุปกรณ์/แชมพู', brand: 'Bearing', name: 'แชมพู สีแดง สูตรลดกลิ่นสาบ 150cc', unit: 'ขวด', stock: 4, min_stock: 2, barcode: '8850292515018', cost_price: 48.15 },
-            { category: 'อุปกรณ์/แชมพู', brand: 'Bearing', name: 'แชมพู สีแดง สูตรลดกลิ่นสาบ 300cc', unit: 'ขวด', stock: 4, min_stock: 2, barcode: '8850292515025', cost_price: 69.55 },
-            { category: 'อุปกรณ์/แชมพู', brand: 'Bearing', name: 'แชมพู สีเขียว สูตรขนยาว 300cc', unit: 'ขวด', stock: 4, min_stock: 2, barcode: '8850292513021', cost_price: 69.55 },
-            { category: 'อุปกรณ์/แชมพู', brand: 'Bearing', name: 'แชมพู สีส้ม สูตรดั้งเดิม/เห็บหมัด 300cc', unit: 'ขวด', stock: 6, min_stock: 2, barcode: '8850292511027', cost_price: 69.55 },
-            { category: 'อุปกรณ์/แชมพู', brand: 'Bearing', name: 'แชมพู สีน้ำตาล สูตรขนสั้น 300cc', unit: 'ขวด', stock: 4, min_stock: 2, barcode: '8850292512024', cost_price: 69.55 },
-            { category: 'อุปกรณ์/แชมพู', brand: 'Bearing', name: 'แชมพู สีชมพู สูตรสุนัขขนฟู 300cc', unit: 'ขวด', stock: 4, min_stock: 2, barcode: '8850292516022', cost_price: 69.55 },
-            { category: 'อุปกรณ์/แชมพู', brand: 'Bearing', name: 'แชมพู สีขาว สูตรทุกสายพันธุ์ 300cc', unit: 'ขวด', stock: 4, min_stock: 2, barcode: '8850292514028', cost_price: 69.55 },
-            { category: 'อุปกรณ์/แชมพู', brand: 'Bearing', name: 'แชมพู สีขาว สูตรทุกสายพันธุ์ 600ml', unit: 'ขวด', stock: 3, min_stock: 2, barcode: '8850292514035', cost_price: 107.00 },
-            { category: 'อุปกรณ์/แชมพู', brand: 'Bearing', name: 'แชมพู สีชมพู สูตรสุนัขขนฟู 600cc', unit: 'ขวด', stock: 3, min_stock: 2, barcode: '8850292516039', cost_price: 107.00 },
-            { category: 'อุปกรณ์/แชมพู', brand: 'Bearing', name: 'แชมพู สีน้ำตาล สูตรขนสั้น 600cc', unit: 'ขวด', stock: 3, min_stock: 2, barcode: '8850292512031', cost_price: 107.00 },
-            { category: 'อุปกรณ์/แชมพู', brand: 'Bearing', name: 'แชมพู สีเขียว สูตรขนยาว 600cc', unit: 'ขวด', stock: 1, min_stock: 2, barcode: '8850292513038', cost_price: 107.00 },
-            { category: 'อุปกรณ์/แชมพู', brand: 'Bearing', name: 'แชมพู สีแดง สูตรลดกลิ่นสาบ 600cc', unit: 'ขวด', stock: 3, min_stock: 2, barcode: '8850292515032', cost_price: 107.00 }
-        ];
-
-        // =========================================================================
-        // 3. STATE & SUPABASE CLIENT INITIALIZATION
-        // =========================================================================
-        let supabaseClient = null;
-        let realtimeChannel = null;
-        let isConnected = false;
-        let products = [];
-        let qcCategory = 'ALL';
-
-        function updateConnectionBadge(connected, labelDesktop, labelMobile) {
-            isConnected = connected;
-            const badge = document.getElementById('db-status-badge');
-            const dot = document.getElementById('db-status-dot');
-            const txtDesktop = document.getElementById('db-status-text');
-            const txtMobile = document.getElementById('db-status-text-mobile');
-            const refreshBtn = document.getElementById('btn-refresh-db');
-
-            if (connected) {
-                badge.className = 'px-2.5 py-1.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center gap-1.5';
-                dot.textContent = '🟢';
-                txtDesktop.textContent = labelDesktop || 'เชื่อมต่อ Supabase แล้ว';
-                txtMobile.textContent = labelMobile || 'ออนไลน์';
-                refreshBtn.classList.remove('hidden');
-            } else {
-                badge.className = 'px-2.5 py-1.5 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center gap-1.5';
-                dot.textContent = '🟡';
-                txtDesktop.textContent = labelDesktop || 'ยังไม่ได้ใส่ Supabase URL/Key (โหมดจำลองชั่วคราว)';
-                txtMobile.textContent = labelMobile || 'โหมดจำลอง';
-                refreshBtn.classList.add('hidden');
-                document.getElementById('empty-db-banner').classList.add('hidden');
-            }
-        }
-
-        async function initApp() {
-            const cfg = getSupabaseConfig();
-            if (!cfg.url || !cfg.key) {
-                updateConnectionBadge(false);
-                loadMockProducts();
-                return;
-            }
-
-            try {
-                supabaseClient = window.supabase.createClient(cfg.url, cfg.key);
-                await fetchProductsFromSupabase();
-                subscribeRealtime();
-            } catch (err) {
-                console.error('Supabase init error:', err);
-                updateConnectionBadge(false, 'เชื่อมต่อไม่สำเร็จ (ตรวจสอบ URL/Key)', 'ผิดพลาด');
-                loadMockProducts();
-                showToast('ไม่สามารถเชื่อมต่อ Supabase ได้ กรุณาตรวจสอบ URL และ Key', 'error');
-            }
-        }
-
-        function loadMockProducts() {
-            products = INITIAL_PRODUCTS.map((item, idx) => ({
-                id: idx + 1,
-                ...item
-            }));
-            populateBrandDropdown();
-            renderQuickCheck();
-        }
-
-        async function fetchProductsFromSupabase() {
-            if (!supabaseClient) return;
-            const loadingEl = document.getElementById('qc-loading');
-            loadingEl.classList.remove('hidden');
-
-            try {
-                const { data, error } = await supabaseClient
-                    .from('products')
-                    .select('*')
-                    .order('id', { ascending: true });
-
-                loadingEl.classList.add('hidden');
-
-                if (error) {
-                    throw error;
-                }
-
-                updateConnectionBadge(true, 'เชื่อมต่อ Supabase แล้ว', 'ออนไลน์');
-                products = data || [];
-
-                // Show prominent seed button if table is empty
-                const emptyBanner = document.getElementById('empty-db-banner');
-                if (products.length === 0) {
-                    emptyBanner.classList.remove('hidden');
-                } else {
-                    emptyBanner.classList.add('hidden');
-                }
-
-                populateBrandDropdown();
-                renderQuickCheck();
-            } catch (err) {
-                loadingEl.classList.add('hidden');
-                console.error('Fetch error:', err);
-                updateConnectionBadge(false, 'เชื่อมต่อฐานข้อมูลไม่สำเร็จ (โหมดจำลองชั่วคราว)', 'ผิดพลาด');
-                loadMockProducts();
-                showToast(`เกิดข้อผิดพลาดจาก Supabase: ${err.message || 'ตรวจสอบชื่อตาราง products'}`, 'error');
-            }
-        }
-
-        async function refreshFromDatabase() {
-            if (!isConnected) return;
-            await fetchProductsFromSupabase();
-            showToast('ซิงค์ข้อมูลล่าสุดจาก Supabase เรียบร้อย', 'success');
-        }
-
-        // Realtime Subscription for multi-device sync
-        function subscribeRealtime() {
-            if (!supabaseClient) return;
-            if (realtimeChannel) {
-                supabaseClient.removeChannel(realtimeChannel);
-            }
-
-            realtimeChannel = supabaseClient
-                .channel('public:products')
-                .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, (payload) => {
-                    if (payload.eventType === 'UPDATE' && payload.new) {
-                        const idx = products.findIndex(p => p.id === payload.new.id);
-                        if (idx !== -1 && products[idx].stock !== payload.new.stock) {
-                            products[idx] = { ...products[idx], ...payload.new };
-                            renderQuickCheck();
-                        }
-                    } else if (payload.eventType === 'INSERT' || payload.eventType === 'DELETE') {
-                        fetchProductsFromSupabase();
-                    }
-                })
-                .subscribe();
-        }
-
-        // =========================================================================
-        // 4. CONFIGURATION MODAL & SEED DATABASE ACTIONS
-        // =========================================================================
-        function openConfigModal() {
-            const cfg = getSupabaseConfig();
-            document.getElementById('input-supabase-url').value = cfg.url || '';
-            document.getElementById('input-supabase-key').value = cfg.key || '';
-            openModal('modal-config');
-        }
-
-        async function saveSupabaseConfig() {
-            const url = document.getElementById('input-supabase-url').value.trim();
-            const key = document.getElementById('input-supabase-key').value.trim();
-
-            if (!url || !key) {
-                showToast('กรุณากรอกทั้ง Project URL และ Anon Public Key', 'warning');
-                return;
-            }
-
-            try {
-                localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify({ url, key }));
-            } catch (e) {}
-
-            closeModal('modal-config');
-            await initApp();
-            if (isConnected) {
-                showToast('บันทึกการตั้งค่าและเชื่อมต่อ Supabase สำเร็จ!', 'success');
-            }
-        }
-
-        function clearSupabaseConfig() {
-            try {
-                localStorage.removeItem(CONFIG_STORAGE_KEY);
-            } catch (e) {}
-            if (realtimeChannel && supabaseClient) {
-                supabaseClient.removeChannel(realtimeChannel);
-            }
-            supabaseClient = null;
-            closeModal('modal-config');
-            updateConnectionBadge(false);
-            loadMockProducts();
-            showToast('ล้างการเชื่อมต่อแล้ว (สลับเป็นโหมดจำลองชั่วคราว)', 'warning');
-        }
-
-        function confirmSeedDatabase() {
-            if (!isConnected || !supabaseClient) {
-                showToast('กรุณาเชื่อมต่อ Supabase ก่อนโยนข้อมูลตั้งต้น', 'warning');
-                openConfigModal();
-                return;
-            }
-            closeModal('modal-config');
-            openModal('modal-confirm-seed');
-        }
-
-        async function executeSeedDatabase() {
-            if (!isConnected || !supabaseClient) return;
-
-            const btn = document.getElementById('btn-confirm-seed-exec');
-            const origHtml = btn.innerHTML;
-            btn.disabled = true;
-            btn.innerHTML = `<span class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span><span>กำลังนำเข้า 128 รายการ...</span>`;
-
-            try {
-                const payload = INITIAL_PRODUCTS.map(item => ({
-                    category: item.category,
-                    brand: item.brand,
-                    name: item.name,
-                    unit: item.unit,
-                    stock: item.stock,
-                    min_stock: item.min_stock,
-                    barcode: item.barcode,
-                    cost_price: item.cost_price,
-                    updated_at: new Date().toISOString()
-                }));
-
-                const { error } = await supabaseClient
-                    .from('products')
-                    .insert(payload);
-
-                if (error) throw error;
-
-                closeModal('modal-confirm-seed');
-                showToast('นำเข้าสินค้าตั้งต้นทั้ง 128 รายการขึ้น Supabase เรียบร้อยแล้ว!', 'success');
-                await fetchProductsFromSupabase();
-            } catch (err) {
-                console.error('Seed error:', err);
-                showToast(`นำเข้าข้อมูลไม่สำเร็จ: ${err.message || 'ตรวจสอบสิทธิ์ RLS ใน Supabase'}`, 'error');
-            } finally {
-                btn.disabled = false;
-                btn.innerHTML = origHtml;
-            }
-        }
-
-        // =========================================================================
-        // 5. UTILITIES & MODALS
-        // =========================================================================
-        function openModal(id) {
-            document.getElementById(id).classList.remove('hidden');
-            lucide.createIcons();
-        }
-
-        function closeModal(id) {
-            document.getElementById(id).classList.add('hidden');
-        }
-
-        function showToast(msg, type = 'success') {
-            const container = document.getElementById('toast-container');
-            const el = document.createElement('div');
-            const style = type === 'success' ? 'bg-slate-900 text-white' : (type === 'warning' ? 'bg-amber-600 text-white' : 'bg-rose-600 text-white');
-            const icon = type === 'success' ? 'check-circle-2' : 'alert-circle';
-            el.className = `${style} px-4 py-2.5 rounded-xl shadow-lg text-xs font-medium flex items-center gap-2 transition-all duration-300 opacity-0 translate-y-2 max-w-sm`;
-            el.innerHTML = `<i data-lucide="${icon}" class="w-4 h-4 shrink-0"></i><span>${msg}</span>`;
-            container.appendChild(el);
-            lucide.createIcons();
-            requestAnimationFrame(() => el.classList.remove('opacity-0', 'translate-y-2'));
-            setTimeout(() => {
-                el.classList.add('opacity-0', 'translate-y-2');
-                setTimeout(() => el.remove(), 300);
-            }, 2500);
-        }
-
-        // =========================================================================
-        // 6. CLEAN WALK-THROUGH SHELF CHECK CARDS & REAL-TIME UPDATES
-        // =========================================================================
-        function populateBrandDropdown() {
-            const select = document.getElementById('qc-brand');
-            const current = select.value;
-
-            // Filter brands dynamically based on selected category
-            const relevantProducts = (qcCategory === 'ALL' || qcCategory === 'LOW_ONLY')
-                ? products
-                : products.filter(p => p.category === qcCategory);
-
-            const brands = [...new Set(relevantProducts.map(p => p.brand))].sort();
-            select.innerHTML = `<option value="ALL">ทุกแบรนด์ (${brands.length})</option>` +
-                brands.map(b => `<option value="${b}">${b}</option>`).join('');
-
-            if (brands.includes(current)) {
-                select.value = current;
-            } else {
-                select.value = 'ALL';
-            }
-        }
-
-        function setQcCategory(cat) {
-            qcCategory = cat;
-            document.querySelectorAll('.cat-pill').forEach(btn => {
-                btn.classList.remove('bg-slate-800', 'text-white');
-                if (btn.id === 'cat-pill-LOW_ONLY') {
-                    btn.classList.add('bg-rose-50', 'text-rose-700');
-                } else {
-                    btn.classList.add('bg-slate-100', 'text-slate-700');
-                }
-            });
-            const activePill = document.getElementById(`cat-pill-${cat}`);
-            if (activePill) {
-                activePill.classList.remove('bg-slate-100', 'text-slate-700', 'bg-rose-50', 'text-rose-700');
-                activePill.classList.add('bg-slate-800', 'text-white');
-            }
-            populateBrandDropdown();
-            renderQuickCheck();
-        }
-
-        function clearQcSearch() {
-            const inp = document.getElementById('qc-search');
-            inp.value = '';
-            document.getElementById('qc-clear-btn').classList.add('hidden');
-            renderQuickCheck();
-            inp.focus();
-        }
-
-        function renderQuickCheck() {
-            const query = document.getElementById('qc-search').value.trim().toLowerCase();
-            const brandFilter = document.getElementById('qc-brand').value;
-            document.getElementById('qc-clear-btn').classList.toggle('hidden', query.length === 0);
-
-            const lowStockList = products.filter(p => Number(p.stock) <= Number(p.min_stock));
-            document.getElementById('pill-all-count').textContent = products.length;
-            document.getElementById('badge-low-top').textContent = lowStockList.length;
-            document.getElementById('pill-low-count').textContent = lowStockList.length;
-
-            const filtered = products.filter(p => {
-                let matchCat = true;
-                if (qcCategory === 'LOW_ONLY') matchCat = Number(p.stock) <= Number(p.min_stock);
-                else if (qcCategory !== 'ALL') matchCat = p.category === qcCategory;
-
-                const matchBrand = brandFilter === 'ALL' || p.brand === brandFilter;
-                const matchQuery = !query ||
-                    p.name.toLowerCase().includes(query) ||
-                    p.brand.toLowerCase().includes(query);
-
-                return matchCat && matchBrand && matchQuery;
-            });
-
-            document.getElementById('qc-showing-text').textContent = `แสดง ${filtered.length} รายการ`;
-
-            const grid = document.getElementById('qc-cards-grid');
-            if (filtered.length === 0) {
-                grid.innerHTML = `<div class="col-span-full bg-white p-10 rounded-2xl border border-slate-200 text-center text-slate-400 text-sm">ไม่พบรายการสินค้าที่ค้นหา</div>`;
-                return;
-            }
-
-            grid.innerHTML = filtered.map(p => {
-                const stockNum = Number(p.stock);
-                const minNum = Number(p.min_stock);
-                const isLow = stockNum <= minNum;
-
-                return `
-                <div class="bg-white rounded-2xl border ${isLow ? 'border-rose-300 ring-1 ring-rose-100' : 'border-slate-200'} p-4 shadow-2xs flex flex-col justify-between gap-3 transition">
-                    <!-- Top Info: Brand, Product Name/Formula/Size & Low-Stock Badge Only (No Barcode/Cost Shown) -->
-                    <div class="flex items-start justify-between gap-2">
-                        <div class="space-y-1">
-                            <span class="inline-block px-2.5 py-0.5 rounded-md text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200/70">${p.brand}</span>
-                            <h3 class="font-bold text-slate-900 text-sm sm:text-base leading-snug">${p.name}</h3>
-                        </div>
-
-                        <!-- Status Badge -->
-                        <div class="shrink-0">
-                            ${isLow
-                                ? `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 whitespace-nowrap">⚠️ ใกล้หมด (≤${minNum})</span>`
-                                : `<span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 whitespace-nowrap">ปกติ</span>`}
-                        </div>
+    <!-- ===================================================================== -->
+    <!-- MODAL: ADD NEW PRODUCT (เพิ่มสินค้าใหม่) -->
+    <!-- ===================================================================== -->
+    <div id="modal-add-product" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                        <i data-lucide="package-plus" class="w-5 h-5"></i>
                     </div>
-
-                    <!-- Bottom: Big Touch Stock Counter (-1 / Direct Input / +1) -->
-                    <div class="flex items-center justify-between bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
-                        <span class="text-xs font-semibold text-slate-600 pl-1">คงเหลือ (${p.unit}):</span>
-                        <div class="flex items-center gap-2">
-                            <button onclick="quickStepStock(${p.id}, -1)" class="w-11 h-11 rounded-xl bg-white hover:bg-rose-50 active:bg-rose-100 text-rose-600 border border-slate-200 font-bold text-lg flex items-center justify-center shadow-2xs transition">
-                                -1
-                            </button>
-                            <input type="number" min="0" value="${stockNum}"
-                                onchange="directSetStock(${p.id}, this.value)"
-                                aria-label="จำนวนคงเหลือ"
-                                class="w-20 h-11 text-center font-bold text-lg bg-white border ${isLow ? 'border-rose-300 text-rose-700' : 'border-slate-300 text-slate-900'} rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
-                            <button onclick="quickStepStock(${p.id}, 1)" class="w-11 h-11 rounded-xl bg-white hover:bg-emerald-50 active:bg-emerald-100 text-emerald-600 border border-slate-200 font-bold text-lg flex items-center justify-center shadow-2xs transition">
-                                +1
-                            </button>
-                        </div>
+                    <div>
+                        <h3 class="font-bold text-slate-900 text-sm">เพิ่มสินค้าใหม่</h3>
+                        <p class="text-[11px] text-slate-500">บันทึกลงตาราง products บน Supabase ทันที</p>
                     </div>
-                </div>`;
-            }).join('');
+                </div>
+                <button onclick="closeModal('modal-add-product')" class="text-slate-400 hover:text-slate-600 p-1">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
 
-            lucide.createIcons();
-        }
+            <form id="form-add-product" onsubmit="submitAddProduct(event)" class="space-y-3">
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">หมวดหมู่ *</label>
+                        <select id="add-category" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            <option value="อาหารสุนัข">🐶 อาหารสุนัข</option>
+                            <option value="อาหารแมว">🐱 อาหารแมว</option>
+                            <option value="นมแพะและอาหารสัตว์อื่นๆ">🐐 นมแพะและอาหารสัตว์อื่นๆ</option>
+                            <option value="อุปกรณ์/แชมพู">🧴 อุปกรณ์/แชมพู</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">แบรนด์ *</label>
+                        <input type="text" id="add-brand" required placeholder="เช่น SmartHeart, Me-O"
+                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                </div>
 
-        // Optimistic UI + Supabase Update
-        async function persistStockUpdate(item, previousStock, newStock) {
-            if (!isConnected || !supabaseClient) return;
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">ชื่อสินค้า / สูตร / ขนาด *</label>
+                    <input type="text" id="add-name" required placeholder="เช่น เพาช์แมว ทูน่าในเยลลี่ 85g"
+                        class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                </div>
 
-            try {
-                const { error } = await supabaseClient
-                    .from('products')
-                    .update({
-                        stock: newStock,
-                        updated_at: new Date().toISOString()
-                    })
-                    .eq('id', item.id);
+                <div class="grid grid-cols-3 gap-2.5">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">หน่วยนับ *</label>
+                        <input type="text" id="add-unit" required value="ซอง" placeholder="ซอง/ถุง/ขวด"
+                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">คงเหลือเริ่มต้น</label>
+                        <input type="number" id="add-stock" min="0" value="0"
+                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-center font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">เตือนใกล้หมด (≤)</label>
+                        <input type="number" id="add-min-stock" min="0" value="5"
+                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-center font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                </div>
 
-                if (error) throw error;
-            } catch (err) {
-                console.error('Update stock failed:', err);
-                // Rollback optimistic UI on error
-                item.stock = previousStock;
-                renderQuickCheck();
-                showToast(`บันทึกยอดไม่สำเร็จ (คืนค่าเดิม): ${err.message || 'ตรวจสอบการเชื่อมต่อ'}`, 'error');
-            }
-        }
+                <div class="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-100">
+                    <div>
+                        <label class="block text-[11px] font-medium text-slate-500 mb-1">บาร์โค้ด (ไม่บังคับ - หลังบ้าน)</label>
+                        <input type="text" id="add-barcode" placeholder="เว้นว่างได้"
+                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-medium text-slate-500 mb-1">ราคาทุน (ไม่บังคับ - หลังบ้าน)</label>
+                        <input type="number" id="add-cost" step="0.01" min="0" placeholder="0.00"
+                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    </div>
+                </div>
 
-        // Fast +1 / -1 Stock Touch Action
-        async function quickStepStock(productId, delta) {
-            const item = products.find(p => p.id === productId);
-            if (!item) return;
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('modal-add-product')" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">ยกเลิก</button>
+                    <button type="submit" id="btn-submit-add-product" class="px-5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition">
+                        บันทึกสินค้า
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
 
-            const prevStock = Number(item.stock);
-            if (prevStock + delta < 0) {
-                showToast('ยอดคงเหลือไม่สามารถติดลบได้', 'warning');
-                return;
-            }
-
-            const nextStock = prevStock + delta;
-            // Optimistic UI update
-            item.stock = nextStock;
-            renderQuickCheck();
-
-            await persistStockUpdate(item, prevStock, nextStock);
-        }
-
-        // Direct Input Stock Count Action
-        async function directSetStock(productId, rawVal) {
-            const item = products.find(p => p.id === productId);
-            if (!item) return;
-
-            const prevStock = Number(item.stock);
-            const nextStock = Math.max(0, parseInt(rawVal, 10) || 0);
-            if (nextStock === prevStock) {
-                renderQuickCheck();
-                return;
-            }
-
-            // Optimistic UI update
-            item.stock = nextStock;
-            renderQuickCheck();
-            showToast(`อัปเดตยอด "${item.name}" เป็น ${nextStock} ${item.unit}`, 'success');
-
-            await persistStockUpdate(item, prevStock, nextStock);
-        }
-
-        // =========================================================================
-        // 7. BOOTSTRAP ON WINDOW LOAD
-        // =========================================================================
-        window.onload = function() {
-            lucide.createIcons();
-            initApp();
-        };
-    </script>
+    <!-- JavaScript Modules (Loaded in order) -->
+    <script src="config.js"></script>
+    <script src="products.js"></script>
+    <script src="app.js"></script>
 </body>
 </html>
