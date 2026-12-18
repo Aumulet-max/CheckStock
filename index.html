@@ -52,8 +52,8 @@
                         <span id="db-status-text-mobile" class="sm:hidden">กำลังโหลด</span>
                     </div>
 
-                    <!-- Low Stock Badge -->
-                    <div class="px-2.5 py-1.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs font-bold flex items-center gap-1.5">
+                    <!-- Low Stock Badge (มุมขวาบน) -->
+                    <div id="badge-low-top-wrap" class="hidden px-2.5 py-1.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs font-bold flex items-center gap-1.5">
                         <span>⚠️ ใกล้หมด:</span>
                         <span id="badge-low-top" class="px-1.5 py-0.5 text-[11px] bg-rose-600 text-white rounded-full">0</span>
                     </div>
@@ -93,7 +93,8 @@
                 <button onclick="setQcCategory('ALL')" id="cat-pill-ALL" class="cat-pill px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-white whitespace-nowrap transition">
                     ทั้งหมด (<span id="pill-all-count">0</span>)
                 </button>
-                <button onclick="setQcCategory('LOW_ONLY')" id="cat-pill-LOW_ONLY" class="cat-pill px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 whitespace-nowrap transition">
+                <!-- ปุ่มหมวดเฉพาะของใกล้หมด -->
+                <button onclick="setQcCategory('LOW_ONLY')" id="cat-pill-LOW_ONLY" class="hidden cat-pill px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 whitespace-nowrap transition">
                     ⚠️ เฉพาะของใกล้หมด (<span id="pill-low-count">0</span>)
                 </button>
                 <button onclick="setQcCategory('อาหารสุนัข')" id="cat-pill-อาหารสุนัข" class="cat-pill px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 whitespace-nowrap transition">
