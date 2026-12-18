@@ -254,9 +254,23 @@ function renderQuickCheck() {
     document.getElementById('qc-clear-btn').classList.toggle('hidden', query.length === 0);
 
     const lowStockList = products.filter(p => Number(p.stock) <= Number(p.min_stock));
+    const hasLowStock = lowStockList.length > 0;
+
     document.getElementById('pill-all-count').textContent = products.length;
     document.getElementById('badge-low-top').textContent = lowStockList.length;
     document.getElementById('pill-low-count').textContent = lowStockList.length;
+
+    // ซ่อน/แสดงป้ายและปุ่ม "ของใกล้หมด" ตามจำนวนจริง
+    const lowBadgeWrap = document.getElementById('badge-low-top-wrap');
+    const lowPillBtn = document.getElementById('cat-pill-LOW_ONLY');
+    if (lowBadgeWrap) lowBadgeWrap.classList.toggle('hidden', !hasLowStock);
+    if (lowPillBtn) lowPillBtn.classList.toggle('hidden', !hasLowStock);
+
+    // ถ้าเปิดดูแท็บเฉพาะของใกล้หมดอยู่ แล้วของใกล้หมดเหลือ 0 ให้สลับกลับ "ทั้งหมด"
+    if (!hasLowStock && qcCategory === 'LOW_ONLY') {
+        setQcCategory('ALL');
+        return;
+    }
 
     const filtered = products
         .filter(p => {
