@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="style.css">
     <script>
         tailwind.config = {
+            darkMode: 'class',
             theme: {
                 extend: {
                     fontFamily: {
@@ -25,11 +26,21 @@
             }
         }
     </script>
+    <script>
+        (function () {
+            try {
+                const saved = localStorage.getItem('checkstock_theme');
+                const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+                const isDark = saved === 'dark' || (!saved && prefersDark);
+                document.documentElement.classList.toggle('dark', isDark);
+            } catch (e) {}
+        })();
+    </script>
 </head>
-<body class="bg-slate-100 text-slate-800 font-sans antialiased selection:bg-emerald-200 selection:text-emerald-900 pb-10">
+<body class="bg-slate-100 dark:bg-slate-950 text-slate-800 dark:text-slate-100 font-sans antialiased selection:bg-emerald-200 selection:text-emerald-900 dark:selection:bg-emerald-800 dark:selection:text-emerald-100 pb-28 transition-colors">
 
     <!-- Top Header -->
-    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+    <header class="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 sticky top-0 z-30 shadow-xs transition-colors">
         <div class="max-w-7xl mx-auto px-3 sm:px-6">
             <div class="flex flex-wrap items-center justify-between py-3 gap-2">
                 <!-- Brand Title -->
@@ -38,8 +49,8 @@
                         <i data-lucide="paw-print" class="w-5 h-5"></i>
                     </div>
                     <div>
-                        <h1 class="font-bold text-sm sm:text-lg text-slate-900 leading-tight">เดินเช็คสต๊อกหน้าร้าน</h1>
-                        <p class="text-[11px] sm:text-xs text-slate-500">ร้านวรเกียรติ • นับจำนวนคงเหลือบนชั้นวาง</p>
+                        <h1 class="font-bold text-sm sm:text-lg text-slate-900 dark:text-white leading-tight">เดินเช็คสต๊อกหน้าร้าน</h1>
+                        <p class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400">ร้านวรเกียรติ • นับจำนวนคงเหลือบนชั้นวาง</p>
                     </div>
                 </div>
 
@@ -57,6 +68,14 @@
                         <span>⚠️ ใกล้หมด:</span>
                         <span id="badge-low-top" class="px-1.5 py-0.5 text-[11px] bg-rose-600 text-white rounded-full">0</span>
                     </div>
+
+                    <!-- Theme Toggle Button (Light / Dark) -->
+                    <button onclick="toggleTheme()" id="btn-theme-toggle" type="button"
+                        class="px-2.5 py-2 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl transition flex items-center gap-1.5 text-xs font-semibold"
+                        title="สลับโหมดสว่าง / มืด">
+                        <i data-lucide="moon" id="theme-icon" class="w-4 h-4"></i>
+                        <span id="theme-label" class="hidden sm:inline">มืด</span>
+                    </button>
 
                     <!-- Add New Product Button -->
                     <button onclick="openAddProductModal()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-xl transition flex items-center gap-1.5 text-xs font-bold shadow-xs">
@@ -77,12 +96,12 @@
     <main id="view-quickcheck" class="max-w-7xl mx-auto p-3 sm:p-5 space-y-3">
 
         <!-- Sticky Quick Search & One-Tap Filter Bar -->
-        <div class="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3">
+        <div class="bg-white dark:bg-slate-900 p-3 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-3 transition-colors">
             <div class="relative">
                 <i data-lucide="search" class="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"></i>
                 <input type="text" id="qc-search" oninput="renderQuickCheck()"
                     placeholder="ค้นหาชื่อสินค้า, สูตร หรือแบรนด์..."
-                    class="w-full pl-10 pr-10 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition">
+                    class="w-full pl-10 pr-10 py-3 bg-slate-50 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white dark:focus:bg-slate-800 transition">
                 <button onclick="clearQcSearch()" id="qc-clear-btn" class="hidden absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1">
                     <i data-lucide="x-circle" class="w-5 h-5"></i>
                 </button>
@@ -94,28 +113,17 @@
                     ทั้งหมด (<span id="pill-all-count">0</span>)
                 </button>
                 <!-- ปุ่มหมวดเฉพาะของใกล้หมด -->
-                <button onclick="setQcCategory('LOW_ONLY')" id="cat-pill-LOW_ONLY" class="hidden cat-pill px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 whitespace-nowrap transition">
+                <button onclick="setQcCategory('LOW_ONLY')" id="cat-pill-LOW_ONLY" class="hidden cat-pill px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/70 hover:bg-rose-100 dark:hover:bg-rose-900/60 whitespace-nowrap transition">
                     เฉพาะของใกล้หมด (<span id="pill-low-count">0</span>)
                 </button>
-                <button onclick="setQcCategory('อาหารสุนัข')" id="cat-pill-อาหารสุนัข" class="cat-pill px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 whitespace-nowrap transition">
-                    อาหารสุนัข
-                </button>
-                <button onclick="setQcCategory('อาหารแมว')" id="cat-pill-อาหารแมว" class="cat-pill px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 whitespace-nowrap transition">
-                    อาหารแมว
-                </button>
-                <button onclick="setQcCategory('นมแพะและอาหารสัตว์อื่นๆ')" id="cat-pill-นมแพะและอาหารสัตว์อื่นๆ" class="cat-pill px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 whitespace-nowrap transition">
-                    นมแพะและอาหารสัตว์อื่นๆ
-                </button>
-                <button onclick="setQcCategory('อุปกรณ์/แชมพู')" id="cat-pill-อุปกรณ์/แชมพู" class="cat-pill px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 whitespace-nowrap transition">
-                    อุปกรณ์/แชมพู
-                </button>
+                <div id="qc-category-dynamic" class="flex items-center gap-1.5"></div>
             </div>
 
             <!-- Brand Sub-filter -->
-            <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100">
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-slate-800">
                 <div class="flex items-center gap-2 flex-1 min-w-[200px]">
                     <span class="text-xs text-slate-500 whitespace-nowrap">กรองแบรนด์:</span>
-                    <select id="qc-brand" onchange="renderQuickCheck()" class="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                    <select id="qc-brand" onchange="renderQuickCheck()" class="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500">
                         <option value="ALL">ทุกแบรนด์</option>
                     </select>
                 </div>
@@ -145,14 +153,14 @@
     <!-- MODAL: ADD NEW PRODUCT (เพิ่มสินค้าใหม่) -->
     <!-- ===================================================================== -->
     <div id="modal-add-product" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
-            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-5 shadow-xl border border-slate-200 dark:border-slate-800 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
                 <div class="flex items-center gap-2.5">
                     <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
                         <i data-lucide="package-plus" class="w-5 h-5"></i>
                     </div>
                     <div>
-                        <h3 class="font-bold text-slate-900 text-sm">เพิ่มสินค้าใหม่</h3>
+                        <h3 class="font-bold text-slate-900 dark:text-white text-sm">เพิ่มสินค้าใหม่</h3>
                         <p class="text-[11px] text-slate-500">บันทึกลงตาราง products บน Supabase ทันที</p>
                     </div>
                 </div>
@@ -164,60 +172,62 @@
             <form id="form-add-product" onsubmit="submitAddProduct(event)" class="space-y-3">
                 <div class="grid grid-cols-2 gap-2.5">
                     <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">หมวดหมู่ *</label>
-                        <select id="add-category" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">หมวดหมู่ *</label>
+                        <select id="add-category" onchange="handleAddCategoryChange()" required class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
                             <option value="อาหารสุนัข">อาหารสุนัข</option>
                             <option value="อาหารแมว">อาหารแมว</option>
-                            <option value="นมแพะและอาหารสัตว์อื่นๆ">นมแพะและอาหารสัตว์อื่นๆ</option>
-                            <option value="อุปกรณ์/แชมพู">อุปกรณ์/แชมพู</option>
+                            <option value="อาหารสัตว์อื่นๆ">อาหารสัตว์อื่นๆ</option>
+                            <option value="__CUSTOM__">+ เพิ่มหมวดหมู่เอง...</option>
                         </select>
+                        <input type="text" id="add-category-custom" placeholder="พิมพ์ชื่อหมวดหมู่ใหม่..."
+                            class="hidden mt-2 w-full px-3 py-2 bg-white dark:bg-slate-900 border border-emerald-400 dark:border-emerald-600 text-slate-900 dark:text-slate-100 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">แบรนด์ *</label>
+                        <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">แบรนด์ *</label>
                         <input type="text" id="add-brand" required placeholder="เช่น SmartHeart, Me-O"
-                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
                     </div>
                 </div>
 
                 <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">ชื่อสินค้า / สูตร / ขนาด *</label>
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">ชื่อสินค้า / สูตร / ขนาด *</label>
                     <input type="text" id="add-name" required placeholder="เช่น เพาช์แมว ทูน่าในเยลลี่ 85g"
-                        class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
                 </div>
 
                 <div class="grid grid-cols-3 gap-2.5">
                     <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">หน่วยนับ *</label>
+                        <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">หน่วยนับ *</label>
                         <input type="text" id="add-unit" required value="ซอง" placeholder="ซอง/ถุง/ขวด"
-                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">คงเหลือเริ่มต้น</label>
+                        <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">คงเหลือเริ่มต้น</label>
                         <input type="number" id="add-stock" min="0" value="0"
-                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-center font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl text-xs text-center font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500">
                     </div>
                     <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">เตือนใกล้หมด (≤)</label>
+                        <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">เตือนใกล้หมด (≤)</label>
                         <input type="number" id="add-min-stock" min="0" value="5"
-                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-center font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl text-xs text-center font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500">
                     </div>
                 </div>
 
-                <div class="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-100">
+                <div class="grid grid-cols-2 gap-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
                     <div>
                         <label class="block text-[11px] font-medium text-slate-500 mb-1">บาร์โค้ด (ไม่บังคับ - หลังบ้าน)</label>
                         <input type="text" id="add-barcode" placeholder="เว้นว่างได้"
-                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500">
                     </div>
                     <div>
                         <label class="block text-[11px] font-medium text-slate-500 mb-1">ราคาทุน (ไม่บังคับ - หลังบ้าน)</label>
                         <input type="number" id="add-cost" step="0.01" min="0" placeholder="0.00"
-                            class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500">
                     </div>
                 </div>
 
                 <div class="flex justify-end gap-2 pt-2">
-                    <button type="button" onclick="closeModal('modal-add-product')" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">ยกเลิก</button>
+                    <button type="button" onclick="closeModal('modal-add-product')" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">ยกเลิก</button>
                     <button type="submit" id="btn-submit-add-product" class="px-5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition">
                         บันทึกสินค้า
                     </button>
@@ -227,6 +237,105 @@
     </div>
 
     <!-- JavaScript Modules -->
+
+    <!-- Modal: Request Delete Product (ส่งคำขอลบไปที่ Supabase) -->
+    <div id="modal-request-delete" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-5 shadow-xl border border-slate-200 dark:border-slate-800 space-y-4">
+            <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center">
+                        <i data-lucide="trash-2" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-slate-900 dark:text-white text-sm">ส่งคำขอลบสินค้า</h3>
+                        <p class="text-[11px] text-slate-500">ยังไม่ลบจริง — ส่งสถานะรอลบไปให้คุณกดลบเองใน Supabase</p>
+                    </div>
+                </div>
+                <button onclick="closeModal('modal-request-delete')" class="text-slate-400 hover:text-slate-600 p-1">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form id="form-request-delete" onsubmit="submitDeleteRequestModal(event)" class="space-y-3">
+                <input type="hidden" id="del-req-product-id">
+                <div class="p-3 rounded-xl bg-rose-50/70 border border-rose-200/80 space-y-0.5">
+                    <p id="del-req-brand" class="text-[11px] font-bold text-rose-700"></p>
+                    <p id="del-req-name" class="text-sm font-bold text-slate-900"></p>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">เหตุผลที่ขอลบ *</label>
+                    <textarea id="del-req-reason" rows="3" required
+                        class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-rose-500 focus:bg-white transition"
+                        placeholder="เช่น ใส่ชื่อ/ขนาดผิด, รายการซ้ำ, เลิกจำหน่าย">ใส่ข้อมูลผิด / ซ้ำ</textarea>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeModal('modal-request-delete')" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">ยกเลิก</button>
+                    <button type="submit" id="btn-submit-del-req" class="px-5 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-xs transition">
+                        ส่งคำขอลบ
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Sticky Bottom Pending Changes Bar -->
+    <div id="pending-bar" class="hidden fixed bottom-4 left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:max-w-xl z-40">
+        <div class="bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl border border-slate-700 flex items-center justify-between gap-3">
+            <div class="min-w-0">
+                <p class="text-xs sm:text-sm font-bold leading-tight">
+                    รออัปเดต <span id="pending-count" class="text-emerald-400">0</span> รายการ
+                </p>
+                <p class="text-[11px] text-slate-300 truncate">ยังไม่บันทึกลง Supabase กดดูสรุปเพื่อยืนยัน</p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <button onclick="discardAllPending()" class="px-3 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:bg-slate-800 transition">
+                    ล้าง
+                </button>
+                <button onclick="openPendingSummaryModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition shadow-sm">
+                    ดูสรุป &amp; ยืนยัน
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal: Review & Double-Check Pending Changes -->
+    <div id="modal-confirm-summary" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-5 shadow-xl border border-slate-200 dark:border-slate-800 space-y-4 max-h-[90vh] flex flex-col">
+            <div class="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 shrink-0">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                        <i data-lucide="clipboard-check" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-slate-900 dark:text-white text-sm">สรุปรายการก่อนบันทึกจริง</h3>
+                        <p class="text-[11px] text-slate-500">ตรวจสอบยอดเดิม → ยอดใหม่ (Double Check) ก่อนอัปเดต Supabase</p>
+                    </div>
+                </div>
+                <button onclick="closeModal('modal-confirm-summary')" class="text-slate-400 hover:text-slate-600 p-1">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div id="pending-summary-list" class="space-y-2 overflow-y-auto pr-1 flex-1 min-h-[80px] max-h-[50vh]"></div>
+
+            <div class="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 shrink-0">
+                <button type="button" onclick="discardAllPending(); closeModal('modal-confirm-summary');" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50 transition">
+                    ล้างทั้งหมด
+                </button>
+                <div class="flex items-center gap-2">
+                    <button type="button" onclick="closeModal('modal-confirm-summary')" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">
+                        กลับไปแก้เพิ่ม
+                    </button>
+                    <button type="button" id="btn-confirm-save-all" onclick="commitAllPendingChanges()" class="px-5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition">
+                        ยืนยันบันทึกทั้งหมด
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script src="config.js"></script>
     <script src="app.js"></script>
 </body>

@@ -1,4 +1,38 @@
 // =========================================================================
+// 0. THEME MANAGEMENT (LIGHT & DARK MODE)
+// =========================================================================
+const THEME_STORAGE_KEY = 'checkstock_theme';
+
+function getPreferredTheme() {
+    try {
+        const saved = localStorage.getItem(THEME_STORAGE_KEY);
+        if (saved === 'light' || saved === 'dark') return saved;
+    } catch (e) {}
+    return (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
+        ? 'dark'
+        : 'light';
+}
+
+function applyTheme(theme) {
+    const isDark = theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+
+    const icon = document.getElementById('theme-icon');
+    const label = document.getElementById('theme-label');
+    if (icon) icon.setAttribute('data-lucide', isDark ? 'sun' : 'moon');
+    if (label) label.textContent = isDark ? 'สว่าง' : 'มืด';
+    if (window.lucide) lucide.createIcons();
+}
+
+function toggleTheme() {
+    const next = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
+    try {
+        localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch (e) {}
+    applyTheme(next);
+}
+
+// =========================================================================
 // 1. STATE & SUPABASE CLIENT INITIALIZATION
 // =========================================================================
 let supabaseClient = null;
@@ -6,6 +40,9 @@ let realtimeChannel = null;
 let isConnected = false;
 let products = [];
 let qcCategory = 'ALL';
+// เก็บยอดที่กดแก้รอสรุปยืนยัน: { [productId]: { id, newStock } }
+let pendingChanges = {};
+let showDeleteRequested = false;
 
 function updateConnectionBadge(connected, labelDesktop, labelMobile) {
     isConnected = connected;
@@ -16,13 +53,13 @@ function updateConnectionBadge(connected, labelDesktop, labelMobile) {
     const refreshBtn = document.getElementById('btn-refresh-db');
 
     if (connected) {
-        badge.className = 'px-2.5 py-1.5 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center gap-1.5';
+        badge.className = 'px-2.5 py-1.5 bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/70 text-emerald-800 dark:text-emerald-300 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center gap-1.5';
         dot.textContent = '🟢';
         txtDesktop.textContent = labelDesktop || 'เชื่อมต่อ Supabase แล้ว';
         txtMobile.textContent = labelMobile || 'ออนไลน์';
         refreshBtn.classList.remove('hidden');
     } else {
-        badge.className = 'px-2.5 py-1.5 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center gap-1.5';
+        badge.className = 'px-2.5 py-1.5 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/70 text-amber-800 dark:text-amber-300 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center gap-1.5';
         dot.textContent = '🟡';
         txtDesktop.textContent = labelDesktop || 'ยังไม่ได้เชื่อมต่อฐานข้อมูล';
         txtMobile.textContent = labelMobile || 'ออฟไลน์';
@@ -100,7 +137,7 @@ function subscribeRealtime() {
         .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, (payload) => {
             if (payload.eventType === 'UPDATE' && payload.new) {
                 const idx = products.findIndex(p => p.id === payload.new.id);
-                if (idx !== -1 && products[idx].stock !== payload.new.stock) {
+                if (idx !== -1 && (products[idx].stock !== payload.new.stock || products[idx].updated_at !== payload.new.updated_at || products[idx].delete_requested !== payload.new.delete_requested)) {
                     products[idx] = { ...products[idx], ...payload.new };
                     renderQuickCheck();
                 }
@@ -114,11 +151,75 @@ function subscribeRealtime() {
 // =========================================================================
 // 2. ADD NEW PRODUCT LOGIC
 // =========================================================================
+const DEFAULT_CATEGORIES = [
+    'อาหารสุนัข',
+    'อาหารแมว',
+    'อาหารสัตว์อื่นๆ'
+];
+
+function getAllCategories() {
+    const customCats = [...new Set(
+        products
+            .filter(p => !p.delete_requested)
+            .map(p => (p.category || '').trim())
+            .filter(c => c && !DEFAULT_CATEGORIES.includes(c))
+    )].sort();
+    return [...DEFAULT_CATEGORIES, ...customCats];
+}
+
+function renderCategoryPills() {
+    const wrap = document.getElementById('qc-category-dynamic');
+    if (!wrap) return;
+
+    const allCats = getAllCategories();
+    wrap.innerHTML = allCats.map(cat => {
+        const isActive = qcCategory === cat;
+        const safeCat = cat.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const safeJs = cat.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        const cls = isActive
+            ? 'cat-pill px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-white whitespace-nowrap transition'
+            : 'cat-pill px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap transition';
+        return `<button onclick="setQcCategory('${safeJs}')" class="${cls}">${safeCat}</button>`;
+    }).join('');
+}
+
+function syncCategorySelectOptions(selectedValue) {
+    const select = document.getElementById('add-category');
+    if (!select) return;
+
+    const allCats = getAllCategories();
+    select.innerHTML =
+        allCats.map(c => `<option value="${c.replace(/"/g, '&quot;')}">${c}</option>`).join('') +
+        `<option value="__CUSTOM__">+ เพิ่มหมวดหมู่เอง...</option>`;
+
+    if (selectedValue && allCats.includes(selectedValue)) {
+        select.value = selectedValue;
+    } else if (qcCategory !== 'ALL' && qcCategory !== 'LOW_ONLY' && allCats.includes(qcCategory)) {
+        select.value = qcCategory;
+    } else {
+        select.value = DEFAULT_CATEGORIES[0];
+    }
+    handleAddCategoryChange();
+}
+
+function handleAddCategoryChange() {
+    const select = document.getElementById('add-category');
+    const customInput = document.getElementById('add-category-custom');
+    if (!select || !customInput) return;
+
+    const isCustom = select.value === '__CUSTOM__';
+    customInput.classList.toggle('hidden', !isCustom);
+    customInput.required = isCustom;
+    if (isCustom) {
+        setTimeout(() => customInput.focus(), 30);
+    } else {
+        customInput.value = '';
+    }
+}
+
 function openAddProductModal() {
     document.getElementById('form-add-product').reset();
-    if (qcCategory !== 'ALL' && qcCategory !== 'LOW_ONLY') {
-        document.getElementById('add-category').value = qcCategory;
-    }
+    syncCategorySelectOptions();
     openModal('modal-add-product');
 }
 
@@ -130,8 +231,20 @@ async function submitAddProduct(event) {
     btn.disabled = true;
     btn.textContent = 'กำลังบันทึก...';
 
+    const nowIso = new Date().toISOString();
+    const rawCategory = document.getElementById('add-category').value;
+    const customCategory = (document.getElementById('add-category-custom')?.value || '').trim();
+    const finalCategory = rawCategory === '__CUSTOM__' ? customCategory : rawCategory;
+
+    if (!finalCategory) {
+        showToast('กรุณาพิมพ์ชื่อหมวดหมู่ใหม่ก่อนบันทึก', 'warning');
+        btn.disabled = false;
+        btn.textContent = origText;
+        return;
+    }
+
     const newItem = {
-        category: document.getElementById('add-category').value,
+        category: finalCategory,
         brand: document.getElementById('add-brand').value.trim(),
         name: document.getElementById('add-name').value.trim(),
         unit: document.getElementById('add-unit').value.trim(),
@@ -139,7 +252,7 @@ async function submitAddProduct(event) {
         min_stock: Math.max(0, parseInt(document.getElementById('add-min-stock').value, 10) || 0),
         barcode: document.getElementById('add-barcode').value.trim() || null,
         cost_price: parseFloat(document.getElementById('add-cost').value) || null,
-        updated_at: new Date().toISOString()
+        updated_at: nowIso
     };
 
     try {
@@ -151,7 +264,7 @@ async function submitAddProduct(event) {
                 .single();
 
             if (error) throw error;
-            products.push(data);
+            products.push({ ...newItem, ...data, updated_at: data?.updated_at || nowIso });
             showToast(`เพิ่ม "${newItem.name}" ลง Supabase เรียบร้อย!`, 'success');
         } else {
             const fakeId = products.length ? Math.max(...products.map(p => Number(p.id))) + 1 : 1;
@@ -199,6 +312,27 @@ function showToast(msg, type = 'success') {
     }, 2500);
 }
 
+function formatUpdatedAgo(isoString) {
+    if (!isoString) return 'ยังไม่บันทึกเวลา';
+    const ts = new Date(isoString).getTime();
+    if (Number.isNaN(ts)) return 'ยังไม่บันทึกเวลา';
+
+    const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (diffSec < 30) return 'เพิ่งแก้';
+    if (diffSec < 60) return `${diffSec} วิก่อน`;
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `${diffMin} นาทีก่อน`;
+    const diffHour = Math.floor(diffMin / 60);
+    if (diffHour < 24) return `${diffHour} ชม.ก่อน`;
+
+    return new Date(isoString).toLocaleString('th-TH', {
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit'
+    });
+}
+
 // =========================================================================
 // 4. CLEAN WALK-THROUGH SHELF CHECK CARDS & REAL-TIME UPDATES
 // =========================================================================
@@ -223,19 +357,20 @@ function populateBrandDropdown() {
 
 function setQcCategory(cat) {
     qcCategory = cat;
-    document.querySelectorAll('.cat-pill').forEach(btn => {
-        btn.classList.remove('bg-slate-800', 'text-white');
-        if (btn.id === 'cat-pill-LOW_ONLY') {
-            btn.classList.add('bg-rose-50', 'text-rose-700');
-        } else {
-            btn.classList.add('bg-slate-100', 'text-slate-700');
-        }
-    });
-    const activePill = document.getElementById(`cat-pill-${cat}`);
-    if (activePill) {
-        activePill.classList.remove('bg-slate-100', 'text-slate-700', 'bg-rose-50', 'text-rose-700');
-        activePill.classList.add('bg-slate-800', 'text-white');
+    const allBtn = document.getElementById('cat-pill-ALL');
+    const lowBtn = document.getElementById('cat-pill-LOW_ONLY');
+
+    if (allBtn) {
+        allBtn.className = cat === 'ALL'
+            ? 'cat-pill px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-800 text-white whitespace-nowrap transition'
+            : 'cat-pill px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 whitespace-nowrap transition';
     }
+    if (lowBtn) {
+        lowBtn.classList.toggle('bg-slate-800', cat === 'LOW_ONLY');
+        lowBtn.classList.toggle('text-white', cat === 'LOW_ONLY');
+    }
+
+    renderCategoryPills();
     populateBrandDropdown();
     renderQuickCheck();
 }
@@ -253,10 +388,17 @@ function renderQuickCheck() {
     const brandFilter = document.getElementById('qc-brand').value;
     document.getElementById('qc-clear-btn').classList.toggle('hidden', query.length === 0);
 
-    const lowStockList = products.filter(p => Number(p.stock) <= Number(p.min_stock));
+    const deleteReqList = products.filter(p => Boolean(p.delete_requested));
+    const activeProducts = products.filter(p => !p.delete_requested);
+    renderCategoryPills();
+
+    const lowStockList = activeProducts.filter(p => Number(p.stock) <= Number(p.min_stock));
     const hasLowStock = lowStockList.length > 0;
 
-    document.getElementById('pill-all-count').textContent = products.length;
+    const delCountEl = document.getElementById('badge-del-req-count');
+    if (delCountEl) delCountEl.textContent = deleteReqList.length;
+
+    document.getElementById('pill-all-count').textContent = activeProducts.length;
     document.getElementById('badge-low-top').textContent = lowStockList.length;
     document.getElementById('pill-low-count').textContent = lowStockList.length;
 
@@ -272,7 +414,7 @@ function renderQuickCheck() {
         return;
     }
 
-    const filtered = products
+    const filtered = activeProducts
         .filter(p => {
             let matchCat = true;
             if (qcCategory === 'LOW_ONLY') matchCat = Number(p.stock) <= Number(p.min_stock);
@@ -308,37 +450,62 @@ function renderQuickCheck() {
     }
 
     grid.innerHTML = filtered.map(p => {
-        const stockNum = Number(p.stock);
+        const baseStock = Number(p.stock);
+        const hasPending = Object.prototype.hasOwnProperty.call(pendingChanges, p.id);
+        const stockNum = hasPending ? Number(pendingChanges[p.id]) : baseStock;
+        const diff = stockNum - baseStock;
+        const diffText = diff > 0 ? `+${diff}` : `${diff}`;
         const minNum = Number(p.min_stock);
         const isLow = stockNum <= minNum;
+        const updatedMs = p.updated_at ? new Date(p.updated_at).getTime() : 0;
+        const isRecent = updatedMs > 0 && (Date.now() - updatedMs) <= 5 * 60 * 1000;
+        const updatedLabel = formatUpdatedAgo(p.updated_at);
 
+        const isDelReq = Boolean(p.delete_requested);
+        const safeReason = (p.delete_reason || '').replace(/"/g, '&quot;');
         return `
-        <div class="bg-white rounded-2xl border ${isLow ? 'border-rose-300 ring-1 ring-rose-100' : 'border-slate-200'} p-4 shadow-2xs flex flex-col justify-between gap-3 transition">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl border ${isDelReq ? 'border-rose-400 dark:border-rose-700 bg-rose-50/30 dark:bg-rose-950/25 opacity-85' : (hasPending ? 'border-amber-400 ring-2 ring-amber-100 dark:ring-amber-900/50' : (isLow ? 'border-rose-300 dark:border-rose-800 ring-1 ring-rose-100 dark:ring-rose-950/50' : 'border-slate-200 dark:border-slate-800'))} p-4 shadow-2xs flex flex-col justify-between gap-3 transition">
             <div class="flex items-start justify-between gap-2">
                 <div class="space-y-1">
-                    <span class="inline-block px-2.5 py-0.5 rounded-md text-xs font-bold bg-emerald-50 text-emerald-800 border border-emerald-200/70">${p.brand}</span>
-                    <h3 class="font-bold text-slate-900 text-sm sm:text-base leading-snug">${p.name}</h3>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <span class="inline-block px-2.5 py-0.5 rounded-md text-xs font-bold bg-emerald-50 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 border border-emerald-200/70 dark:border-emerald-800/70">${p.brand}</span>
+                        ${isDelReq ? `<span class="px-2 py-0.5 rounded-md text-[11px] font-bold bg-rose-600 text-white">รอลบใน Supabase</span>` : ''}
+                    </div>
+                    <h3 class="font-bold text-slate-900 dark:text-white text-sm sm:text-base leading-snug">${p.name}</h3>
+                    ${isDelReq && p.delete_reason ? `<p class="text-[11px] text-rose-700">เหตุผล: ${safeReason}</p>` : ''}
                 </div>
-                <div class="shrink-0">
-                    ${isLow
-                        ? `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700 whitespace-nowrap">⚠️ ใกล้หมด (≤${minNum})</span>`
-                        : `<span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 whitespace-nowrap">ปกติ</span>`}
+                <div class="flex items-center gap-1 shrink-0">
+                    ${isLow && !isDelReq
+                        ? `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 dark:bg-rose-950/80 text-rose-700 dark:text-rose-300 whitespace-nowrap">⚠️ ใกล้หมด (≤${minNum})</span>`
+                        : (!isDelReq ? `<span class="px-2.5 py-1 rounded-full text-[11px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 whitespace-nowrap">ปกติ</span>` : '')}
+                    ${isDelReq
+                        ? `<button onclick="cancelDeleteRequest(${p.id})" class="px-2 py-1 rounded-lg text-[11px] font-semibold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 transition" title="ยกเลิกคำขอลบ">ยกเลิกขอลบ</button>`
+                        : `<button onclick="requestDeleteProduct(${p.id})" class="p-1.5 rounded-lg text-slate-400 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 transition" title="ส่งคำขอลบไปที่ Supabase"><i data-lucide="trash-2" class="w-4 h-4"></i></button>`}
                 </div>
             </div>
 
-            <div class="flex items-center justify-between bg-slate-50 p-2.5 rounded-xl border border-slate-200/80">
-                <span class="text-xs font-semibold text-slate-600 pl-1">คงเหลือ (${p.unit}):</span>
-                <div class="flex items-center gap-2">
-                    <button onclick="quickStepStock(${p.id}, -1)" class="w-11 h-11 rounded-xl bg-white hover:bg-rose-50 active:bg-rose-100 text-rose-600 border border-slate-200 font-bold text-lg flex items-center justify-center shadow-2xs transition">
-                        -1
-                    </button>
-                    <input type="number" min="0" value="${stockNum}"
-                        onchange="directSetStock(${p.id}, this.value)"
-                        aria-label="จำนวนคงเหลือ"
-                        class="w-20 h-11 text-center font-bold text-lg bg-white border ${isLow ? 'border-rose-300 text-rose-700' : 'border-slate-300 text-slate-900'} rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
-                    <button onclick="quickStepStock(${p.id}, 1)" class="w-11 h-11 rounded-xl bg-white hover:bg-emerald-50 active:bg-emerald-100 text-emerald-600 border border-slate-200 font-bold text-lg flex items-center justify-center shadow-2xs transition">
-                        +1
-                    </button>
+            <div class="space-y-2">
+                <div class="flex items-center justify-between bg-slate-50 dark:bg-slate-800/80 p-2.5 rounded-xl border border-slate-200/80 dark:border-slate-700/80">
+                    <span class="text-xs font-semibold text-slate-600 dark:text-slate-300 pl-1">คงเหลือ (${p.unit}):</span>
+                    <div class="flex items-center gap-2">
+                        <button onclick="quickStepStock(${p.id}, -1)" class="w-11 h-11 rounded-xl bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/60 active:bg-rose-100 text-rose-600 dark:text-rose-400 border border-slate-200 dark:border-slate-700 font-bold text-lg flex items-center justify-center shadow-2xs transition">
+                            -1
+                        </button>
+                        <input type="number" min="0" value="${stockNum}"
+                            onchange="directSetStock(${p.id}, this.value)"
+                            aria-label="จำนวนคงเหลือ"
+                            class="w-20 h-11 text-center font-bold text-lg bg-white dark:bg-slate-900 border ${isLow ? 'border-rose-300 dark:border-rose-700 text-rose-700 dark:text-rose-300' : 'border-slate-300 dark:border-slate-600 text-slate-900 dark:text-white'} rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                        <button onclick="quickStepStock(${p.id}, 1)" class="w-11 h-11 rounded-xl bg-white dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 active:bg-emerald-100 text-emerald-600 dark:text-emerald-400 border border-slate-200 dark:border-slate-700 font-bold text-lg flex items-center justify-center shadow-2xs transition">
+                            +1
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between text-[11px] px-1">
+                    <span class="${isRecent ? 'text-emerald-700 font-semibold' : 'text-slate-400'}">
+                        ${isRecent ? '● ' : ''}อัปเดตล่าสุด: ${updatedLabel}
+                    </span>
+                    ${hasPending ? `<span class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">รอเซฟ: ${baseStock} → ${stockNum} (${diffText})</span>` : `<span class="text-slate-400">min ≤ ${minNum}</span>`}
                 </div>
             </div>
         </div>`;
@@ -348,18 +515,25 @@ function renderQuickCheck() {
 }
 
 async function persistStockUpdate(item, previousStock, newStock) {
-    if (!isConnected || !supabaseClient) return;
+    const nowIso = new Date().toISOString();
+    if (!isConnected || !supabaseClient) {
+        item.updated_at = nowIso;
+        renderQuickCheck();
+        return;
+    }
 
     try {
         const { error } = await supabaseClient
             .from('products')
             .update({
                 stock: newStock,
-                updated_at: new Date().toISOString()
+                updated_at: nowIso
             })
             .eq('id', item.id);
 
         if (error) throw error;
+        item.updated_at = nowIso;
+        renderQuickCheck();
     } catch (err) {
         console.error('Update stock failed:', err);
         item.stock = previousStock;
@@ -368,45 +542,299 @@ async function persistStockUpdate(item, previousStock, newStock) {
     }
 }
 
-async function quickStepStock(productId, delta) {
+function getEffectiveStock(item) {
+    return Object.prototype.hasOwnProperty.call(pendingChanges, item.id)
+        ? pendingChanges[item.id]
+        : Number(item.stock);
+}
+
+function updatePendingBar() {
+    const bar = document.getElementById('pending-bar');
+    const countEl = document.getElementById('pending-count');
+    const ids = Object.keys(pendingChanges);
+    if (countEl) countEl.textContent = ids.length;
+    if (bar) bar.classList.toggle('hidden', ids.length === 0);
+}
+
+function stageStockChange(productId, nextStock) {
     const item = products.find(p => p.id === productId);
     if (!item) return;
 
-    const prevStock = Number(item.stock);
-    if (prevStock + delta < 0) {
+    const baseStock = Number(item.stock);
+    if (nextStock === baseStock) {
+        delete pendingChanges[productId];
+    } else {
+        pendingChanges[productId] = nextStock;
+    }
+    updatePendingBar();
+    renderQuickCheck();
+}
+
+function removePendingItem(productId) {
+    delete pendingChanges[productId];
+    updatePendingBar();
+    renderQuickCheck();
+    if (Object.keys(pendingChanges).length === 0) {
+        closeModal('modal-confirm-summary');
+    } else {
+        renderPendingSummaryList();
+    }
+}
+
+function discardAllPending() {
+    pendingChanges = {};
+    updatePendingBar();
+    renderQuickCheck();
+    showToast('ล้างรายการที่รออัปเดตแล้ว', 'warning');
+}
+
+function renderPendingSummaryList() {
+    const listEl = document.getElementById('pending-summary-list');
+    if (!listEl) return;
+
+    const entries = Object.entries(pendingChanges)
+        .map(([id, newStock]) => {
+            const item = products.find(p => String(p.id) === String(id));
+            return item ? { item, oldStock: Number(item.stock), newStock: Number(newStock) } : null;
+        })
+        .filter(Boolean);
+
+    if (entries.length === 0) {
+        listEl.innerHTML = `<div class="text-center text-slate-400 text-xs py-6">ไม่มีรายการที่เปลี่ยนแปลง</div>`;
+        return;
+    }
+
+    listEl.innerHTML = entries.map(({ item, oldStock, newStock }) => {
+        const diff = newStock - oldStock;
+        const diffText = diff > 0 ? `+${diff}` : `${diff}`;
+        const diffClass = diff > 0 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200';
+        return `
+        <div class="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            <div class="min-w-0">
+                <p class="text-[11px] font-bold text-emerald-700">${item.brand}</p>
+                <p class="text-xs font-bold text-slate-900 truncate">${item.name}</p>
+                <p class="text-[11px] text-slate-500 mt-0.5">
+                    ยอดเดิม: <span class="font-semibold text-slate-700">${oldStock}</span> → ยอดใหม่: <span class="font-bold text-slate-900">${newStock}</span> ${item.unit}
+                </p>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <span class="px-2 py-1 rounded-lg text-xs font-bold border ${diffClass}">${diffText}</span>
+                <button onclick="removePendingItem(${item.id})" class="p-1.5 rounded-lg text-slate-400 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/60 transition" title="ยกเลิกรายการนี้">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </div>`;
+    }).join('');
+    lucide.createIcons();
+}
+
+function openPendingSummaryModal() {
+    renderPendingSummaryList();
+    openModal('modal-confirm-summary');
+}
+
+async function commitAllPendingChanges() {
+    const entries = Object.entries(pendingChanges)
+        .map(([id, newStock]) => {
+            const item = products.find(p => String(p.id) === String(id));
+            return item ? { item, oldStock: Number(item.stock), newStock: Number(newStock) } : null;
+        })
+        .filter(Boolean);
+
+    if (entries.length === 0) {
+        closeModal('modal-confirm-summary');
+        return;
+    }
+
+    const btn = document.getElementById('btn-confirm-save-all');
+    const origText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'กำลังบันทึก...';
+
+    const nowIso = new Date().toISOString();
+    let successCount = 0;
+
+    try {
+        for (const { item, newStock } of entries) {
+            if (isConnected && supabaseClient) {
+                const { error } = await supabaseClient
+                    .from('products')
+                    .update({ stock: newStock, updated_at: nowIso })
+                    .eq('id', item.id);
+                if (error) throw error;
+            }
+            item.stock = newStock;
+            item.updated_at = nowIso;
+            delete pendingChanges[item.id];
+            successCount++;
+        }
+
+        closeModal('modal-confirm-summary');
+        updatePendingBar();
+        renderQuickCheck();
+        showToast(`บันทึกสต๊อกเรียบร้อย ${successCount} รายการ!`, 'success');
+    } catch (err) {
+        console.error('Batch update failed:', err);
+        updatePendingBar();
+        renderPendingSummaryList();
+        renderQuickCheck();
+        showToast(`บันทึกไม่ครบ: ${err.message || 'ตรวจสอบการเชื่อมต่อ'}`, 'error');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = origText;
+    }
+}
+
+function quickStepStock(productId, delta) {
+    const item = products.find(p => p.id === productId);
+    if (!item) return;
+
+    const currentStock = getEffectiveStock(item);
+    if (currentStock + delta < 0) {
         showToast('ยอดคงเหลือไม่สามารถติดลบได้', 'warning');
         return;
     }
 
-    const nextStock = prevStock + delta;
-    item.stock = nextStock;
-    renderQuickCheck();
-
-    await persistStockUpdate(item, prevStock, nextStock);
+    stageStockChange(productId, currentStock + delta);
 }
 
-async function directSetStock(productId, rawVal) {
+function directSetStock(productId, rawVal) {
     const item = products.find(p => p.id === productId);
     if (!item) return;
 
-    const prevStock = Number(item.stock);
     const nextStock = Math.max(0, parseInt(rawVal, 10) || 0);
-    if (nextStock === prevStock) {
-        renderQuickCheck();
+    stageStockChange(productId, nextStock);
+}
+
+// =========================================================================
+// 4B. DELETE REQUEST WORKFLOW (NO HARD DELETE FROM FRONTEND)
+// =========================================================================
+function toggleShowDeleteRequested() {
+    showDeleteRequested = !showDeleteRequested;
+    const btn = document.getElementById('btn-toggle-del-req');
+    if (btn) {
+        btn.classList.toggle('bg-rose-600', showDeleteRequested);
+        btn.classList.toggle('text-white', showDeleteRequested);
+        btn.classList.toggle('bg-rose-50', !showDeleteRequested);
+        btn.classList.toggle('text-rose-700', !showDeleteRequested);
+    }
+    renderQuickCheck();
+}
+
+function requestDeleteProduct(productId) {
+    const item = products.find(p => p.id === productId);
+    if (!item) return;
+
+    document.getElementById('del-req-product-id').value = item.id;
+    document.getElementById('del-req-brand').textContent = item.brand;
+    document.getElementById('del-req-name').textContent = `${item.name} (คงเหลือ ${item.stock} ${item.unit})`;
+    document.getElementById('del-req-reason').value = item.delete_reason || 'ใส่ข้อมูลผิด / ซ้ำ';
+    openModal('modal-request-delete');
+    setTimeout(() => document.getElementById('del-req-reason')?.focus(), 50);
+}
+
+async function submitDeleteRequestModal(event) {
+    event.preventDefault();
+
+    const productId = Number(document.getElementById('del-req-product-id').value);
+    const item = products.find(p => Number(p.id) === productId);
+    if (!item) return;
+
+    const reasonInput = document.getElementById('del-req-reason');
+    const trimmedReason = (reasonInput?.value || '').trim() || 'ไม่ระบุเหตุผล';
+
+    const btn = document.getElementById('btn-submit-del-req');
+    const origText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'กำลังส่ง...';
+
+    const nowIso = new Date().toISOString();
+    const prevRequested = Boolean(item.delete_requested);
+    const prevReason = item.delete_reason || null;
+
+    delete pendingChanges[productId];
+    updatePendingBar();
+
+    item.delete_requested = true;
+    item.delete_reason = trimmedReason;
+    item.updated_at = nowIso;
+    renderQuickCheck();
+
+    if (!isConnected || !supabaseClient) {
+        closeModal('modal-request-delete');
+        showToast(`บันทึกคำขอลบ "${item.name}" (ออฟไลน์ชั่วคราว)`, 'warning');
+        btn.disabled = false;
+        btn.textContent = origText;
         return;
     }
 
-    item.stock = nextStock;
-    renderQuickCheck();
-    showToast(`อัปเดตยอด "${item.name}" เป็น ${nextStock} ${item.unit}`, 'success');
+    try {
+        const { error } = await supabaseClient
+            .from('products')
+            .update({
+                delete_requested: true,
+                delete_reason: trimmedReason,
+                updated_at: nowIso
+            })
+            .eq('id', item.id);
 
-    await persistStockUpdate(item, prevStock, nextStock);
+        if (error) throw error;
+        closeModal('modal-request-delete');
+        showToast(`ส่งคำขอลบ "${item.name}" ไปที่ Supabase แล้ว รอคุณกดลบเอง`, 'success');
+    } catch (err) {
+        console.error('Request delete error:', err);
+        item.delete_requested = prevRequested;
+        item.delete_reason = prevReason;
+        renderQuickCheck();
+        showToast(`ส่งคำขอลบไม่สำเร็จ: ${err.message || 'ตรวจสอบคอลัมน์ delete_requested'}`, 'error');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = origText;
+    }
+}
+
+async function cancelDeleteRequest(productId) {
+    const item = products.find(p => p.id === productId);
+    if (!item) return;
+
+    if (!window.confirm(`ยกเลิกคำขอลบ "${item.name}" ใช่ไหม?`)) return;
+
+    const nowIso = new Date().toISOString();
+    const prevRequested = Boolean(item.delete_requested);
+    const prevReason = item.delete_reason || null;
+
+    item.delete_requested = false;
+    item.delete_reason = null;
+    item.updated_at = nowIso;
+    renderQuickCheck();
+
+    if (!isConnected || !supabaseClient) return;
+
+    try {
+        const { error } = await supabaseClient
+            .from('products')
+            .update({
+                delete_requested: false,
+                delete_reason: null,
+                updated_at: nowIso
+            })
+            .eq('id', item.id);
+
+        if (error) throw error;
+        showToast(`ยกเลิกคำขอลบ "${item.name}" แล้ว`, 'success');
+    } catch (err) {
+        console.error('Cancel delete request error:', err);
+        item.delete_requested = prevRequested;
+        item.delete_reason = prevReason;
+        renderQuickCheck();
+        showToast(`ยกเลิกไม่สำเร็จ: ${err.message || 'ตรวจสอบการเชื่อมต่อ'}`, 'error');
+    }
 }
 
 // =========================================================================
 // 5. BOOTSTRAP ON WINDOW LOAD
 // =========================================================================
 window.onload = function() {
-    lucide.createIcons();
+    applyTheme(getPreferredTheme());
     initApp();
 };
