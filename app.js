@@ -1,5 +1,5 @@
 // =========================================================================
-// 3. STATE & SUPABASE CLIENT INITIALIZATION
+// 1. STATE & SUPABASE CLIENT INITIALIZATION
 // =========================================================================
 let supabaseClient = null;
 let realtimeChannel = null;
@@ -24,18 +24,19 @@ function updateConnectionBadge(connected, labelDesktop, labelMobile) {
     } else {
         badge.className = 'px-2.5 py-1.5 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center gap-1.5';
         dot.textContent = '🟡';
-        txtDesktop.textContent = labelDesktop || 'ยังไม่ได้ใส่ Supabase URL/Key (โหมดจำลองชั่วคราว)';
-        txtMobile.textContent = labelMobile || 'โหมดจำลอง';
+        txtDesktop.textContent = labelDesktop || 'ยังไม่ได้เชื่อมต่อฐานข้อมูล';
+        txtMobile.textContent = labelMobile || 'ออฟไลน์';
         refreshBtn.classList.add('hidden');
-        document.getElementById('empty-db-banner').classList.add('hidden');
     }
 }
 
 async function initApp() {
     const cfg = getSupabaseConfig();
     if (!cfg.url || !cfg.key) {
-        updateConnectionBadge(false);
-        loadMockProducts();
+        updateConnectionBadge(false, 'ไม่พบค่า Supabase URL/Key ใน config.js', 'ออฟไลน์');
+        products = [];
+        populateBrandDropdown();
+        renderQuickCheck();
         return;
     }
 
@@ -45,19 +46,12 @@ async function initApp() {
         subscribeRealtime();
     } catch (err) {
         console.error('Supabase init error:', err);
-        updateConnectionBadge(false, 'เชื่อมต่อไม่สำเร็จ (ตรวจสอบ URL/Key)', 'ผิดพลาด');
-        loadMockProducts();
-        showToast('ไม่สามารถเชื่อมต่อ Supabase ได้ กรุณาตรวจสอบ URL และ Key', 'error');
+        updateConnectionBadge(false, 'เชื่อมต่อไม่สำเร็จ (ตรวจสอบ config.js)', 'ผิดพลาด');
+        products = [];
+        populateBrandDropdown();
+        renderQuickCheck();
+        showToast('ไม่สามารถเชื่อมต่อ Supabase ได้ กรุณาตรวจสอบค่าใน config.js', 'error');
     }
-}
-
-function loadMockProducts() {
-    products = INITIAL_PRODUCTS.map((item, idx) => ({
-        id: idx + 1,
-        ...item
-    }));
-    populateBrandDropdown();
-    renderQuickCheck();
 }
 
 async function fetchProductsFromSupabase() {
@@ -76,21 +70,15 @@ async function fetchProductsFromSupabase() {
 
         updateConnectionBadge(true, 'เชื่อมต่อ Supabase แล้ว', 'ออนไลน์');
         products = data || [];
-
-        const emptyBanner = document.getElementById('empty-db-banner');
-        if (products.length === 0) {
-            emptyBanner.classList.remove('hidden');
-        } else {
-            emptyBanner.classList.add('hidden');
-        }
-
         populateBrandDropdown();
         renderQuickCheck();
     } catch (err) {
         loadingEl.classList.add('hidden');
         console.error('Fetch error:', err);
-        updateConnectionBadge(false, 'เชื่อมต่อฐานข้อมูลไม่สำเร็จ (โหมดจำลองชั่วคราว)', 'ผิดพลาด');
-        loadMockProducts();
+        updateConnectionBadge(false, 'เชื่อมต่อฐานข้อมูลไม่สำเร็จ', 'ผิดพลาด');
+        products = [];
+        populateBrandDropdown();
+        renderQuickCheck();
         showToast(`เกิดข้อผิดพลาดจาก Supabase: ${err.message || 'ตรวจสอบชื่อตาราง products'}`, 'error');
     }
 }
@@ -124,100 +112,7 @@ function subscribeRealtime() {
 }
 
 // =========================================================================
-// 4. CONFIGURATION MODAL & SEED DATABASE ACTIONS
-// =========================================================================
-function openConfigModal() {
-    const cfg = getSupabaseConfig();
-    document.getElementById('input-supabase-url').value = cfg.url || '';
-    document.getElementById('input-supabase-key').value = cfg.key || '';
-    openModal('modal-config');
-}
-
-async function saveSupabaseConfig() {
-    const url = document.getElementById('input-supabase-url').value.trim();
-    const key = document.getElementById('input-supabase-key').value.trim();
-
-    if (!url || !key) {
-        showToast('กรุณากรอกทั้ง Project URL และ Anon Public Key', 'warning');
-        return;
-    }
-
-    try {
-        localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify({ url, key }));
-    } catch (e) {}
-
-    closeModal('modal-config');
-    await initApp();
-    if (isConnected) {
-        showToast('บันทึกการตั้งค่าและเชื่อมต่อ Supabase สำเร็จ!', 'success');
-    }
-}
-
-function clearSupabaseConfig() {
-    try {
-        localStorage.removeItem(CONFIG_STORAGE_KEY);
-    } catch (e) {}
-    if (realtimeChannel && supabaseClient) {
-        supabaseClient.removeChannel(realtimeChannel);
-    }
-    supabaseClient = null;
-    closeModal('modal-config');
-    updateConnectionBadge(false);
-    loadMockProducts();
-    showToast('ล้างการเชื่อมต่อแล้ว (สลับเป็นโหมดจำลองชั่วคราว)', 'warning');
-}
-
-function confirmSeedDatabase() {
-    if (!isConnected || !supabaseClient) {
-        showToast('กรุณาเชื่อมต่อ Supabase ก่อนโยนข้อมูลตั้งต้น', 'warning');
-        openConfigModal();
-        return;
-    }
-    closeModal('modal-config');
-    openModal('modal-confirm-seed');
-}
-
-async function executeSeedDatabase() {
-    if (!isConnected || !supabaseClient) return;
-
-    const btn = document.getElementById('btn-confirm-seed-exec');
-    const origHtml = btn.innerHTML;
-    btn.disabled = true;
-    btn.innerHTML = `<span class="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span><span>กำลังนำเข้า 128 รายการ...</span>`;
-
-    try {
-        const payload = INITIAL_PRODUCTS.map(item => ({
-            category: item.category,
-            brand: item.brand,
-            name: item.name,
-            unit: item.unit,
-            stock: item.stock,
-            min_stock: item.min_stock,
-            barcode: item.barcode,
-            cost_price: item.cost_price,
-            updated_at: new Date().toISOString()
-        }));
-
-        const { error } = await supabaseClient
-            .from('products')
-            .insert(payload);
-
-        if (error) throw error;
-
-        closeModal('modal-confirm-seed');
-        showToast('นำเข้าสินค้าตั้งต้นทั้ง 128 รายการขึ้น Supabase เรียบร้อยแล้ว!', 'success');
-        await fetchProductsFromSupabase();
-    } catch (err) {
-        console.error('Seed error:', err);
-        showToast(`นำเข้าข้อมูลไม่สำเร็จ: ${err.message || 'ตรวจสอบสิทธิ์ RLS ใน Supabase'}`, 'error');
-    } finally {
-        btn.disabled = false;
-        btn.innerHTML = origHtml;
-    }
-}
-
-// =========================================================================
-// 5. ADD NEW PRODUCT LOGIC
+// 2. ADD NEW PRODUCT LOGIC
 // =========================================================================
 function openAddProductModal() {
     document.getElementById('form-add-product').reset();
@@ -261,7 +156,7 @@ async function submitAddProduct(event) {
         } else {
             const fakeId = products.length ? Math.max(...products.map(p => Number(p.id))) + 1 : 1;
             products.push({ id: fakeId, ...newItem });
-            showToast(`เพิ่ม "${newItem.name}" (โหมดจำลอง)`, 'success');
+            showToast(`เพิ่ม "${newItem.name}" (ออฟไลน์ชั่วคราว)`, 'warning');
         }
 
         closeModal('modal-add-product');
@@ -277,7 +172,7 @@ async function submitAddProduct(event) {
 }
 
 // =========================================================================
-// 6. UTILITIES & MODALS
+// 3. UTILITIES & MODALS
 // =========================================================================
 function openModal(id) {
     document.getElementById(id).classList.remove('hidden');
@@ -305,7 +200,7 @@ function showToast(msg, type = 'success') {
 }
 
 // =========================================================================
-// 7. CLEAN WALK-THROUGH SHELF CHECK CARDS & REAL-TIME UPDATES
+// 4. CLEAN WALK-THROUGH SHELF CHECK CARDS & REAL-TIME UPDATES
 // =========================================================================
 function populateBrandDropdown() {
     const select = document.getElementById('qc-brand');
@@ -380,7 +275,10 @@ function renderQuickCheck() {
 
     const grid = document.getElementById('qc-cards-grid');
     if (filtered.length === 0) {
-        grid.innerHTML = `<div class="col-span-full bg-white p-10 rounded-2xl border border-slate-200 text-center text-slate-400 text-sm">ไม่พบรายการสินค้าที่ค้นหา</div>`;
+        const msg = products.length === 0
+            ? 'ยังไม่มีรายการสินค้า กดปุ่ม "+ เพิ่มสินค้า" ด้านบนเพื่อเริ่มต้นได้เลย'
+            : 'ไม่พบรายการสินค้าที่ค้นหา';
+        grid.innerHTML = `<div class="col-span-full bg-white p-10 rounded-2xl border border-slate-200 text-center text-slate-400 text-sm">${msg}</div>`;
         return;
     }
 
@@ -481,7 +379,7 @@ async function directSetStock(productId, rawVal) {
 }
 
 // =========================================================================
-// 8. BOOTSTRAP ON WINDOW LOAD
+// 5. BOOTSTRAP ON WINDOW LOAD
 // =========================================================================
 window.onload = function() {
     lucide.createIcons();
