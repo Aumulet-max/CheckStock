@@ -258,18 +258,29 @@ function renderQuickCheck() {
     document.getElementById('badge-low-top').textContent = lowStockList.length;
     document.getElementById('pill-low-count').textContent = lowStockList.length;
 
-    const filtered = products.filter(p => {
-        let matchCat = true;
-        if (qcCategory === 'LOW_ONLY') matchCat = Number(p.stock) <= Number(p.min_stock);
-        else if (qcCategory !== 'ALL') matchCat = p.category === qcCategory;
+    const filtered = products
+        .filter(p => {
+            let matchCat = true;
+            if (qcCategory === 'LOW_ONLY') matchCat = Number(p.stock) <= Number(p.min_stock);
+            else if (qcCategory !== 'ALL') matchCat = p.category === qcCategory;
 
-        const matchBrand = brandFilter === 'ALL' || p.brand === brandFilter;
-        const matchQuery = !query ||
-            p.name.toLowerCase().includes(query) ||
-            p.brand.toLowerCase().includes(query);
+            const matchBrand = brandFilter === 'ALL' || p.brand === brandFilter;
+            const matchQuery = !query ||
+                p.name.toLowerCase().includes(query) ||
+                p.brand.toLowerCase().includes(query);
 
-        return matchCat && matchBrand && matchQuery;
-    });
+            return matchCat && matchBrand && matchQuery;
+        })
+        .sort((a, b) => {
+            const aLow = Number(a.stock) <= Number(a.min_stock) ? 0 : 1;
+            const bLow = Number(b.stock) <= Number(b.min_stock) ? 0 : 1;
+            if (aLow !== bLow) return aLow - bLow;
+
+            const stockDiff = Number(a.stock) - Number(b.stock);
+            if (stockDiff !== 0) return stockDiff;
+
+            return Number(a.id) - Number(b.id);
+        });
 
     document.getElementById('qc-showing-text').textContent = `แสดง ${filtered.length} รายการ`;
 
