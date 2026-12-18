@@ -45,11 +45,11 @@
 
                 <!-- Right Status & Actions -->
                 <div class="flex items-center gap-2">
-                    <!-- Connection Status Pill -->
+                    <!-- Connection Status Pill (Read-only indicator) -->
                     <div id="db-status-badge" class="px-2.5 py-1.5 bg-amber-50 border border-amber-200 text-amber-800 rounded-xl text-[11px] sm:text-xs font-semibold flex items-center gap-1.5">
                         <span id="db-status-dot">🟡</span>
-                        <span id="db-status-text" class="hidden sm:inline">ยังไม่ได้ใส่ Supabase URL/Key (โหมดจำลองชั่วคราว)</span>
-                        <span id="db-status-text-mobile" class="sm:hidden">โหมดจำลอง</span>
+                        <span id="db-status-text" class="hidden sm:inline">กำลังเชื่อมต่อ...</span>
+                        <span id="db-status-text-mobile" class="sm:hidden">กำลังโหลด</span>
                     </div>
 
                     <!-- Low Stock Badge -->
@@ -58,14 +58,8 @@
                         <span id="badge-low-top" class="px-1.5 py-0.5 text-[11px] bg-rose-600 text-white rounded-full">0</span>
                     </div>
 
-                    <!-- Supabase Settings Button -->
-                    <button onclick="openConfigModal()" class="p-2 bg-slate-100 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 border border-slate-200 rounded-xl transition flex items-center gap-1.5 text-xs font-semibold" title="ตั้งค่าการเชื่อมต่อ Supabase และฐานข้อมูล">
-                        <i data-lucide="database" class="w-4 h-4"></i>
-                        <span class="hidden md:inline">ตั้งค่าฐานข้อมูล</span>
-                    </button>
-
                     <!-- Add New Product Button -->
-                    <button onclick="openAddProductModal()" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-xl transition flex items-center gap-1.5 text-xs font-bold shadow-xs">
+                    <button onclick="openAddProductModal()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-xl transition flex items-center gap-1.5 text-xs font-bold shadow-xs">
                         <i data-lucide="plus" class="w-4 h-4"></i>
                         <span>เพิ่มสินค้า</span>
                     </button>
@@ -81,22 +75,6 @@
     <!-- MAIN VIEW: WALK-THROUGH SHELF CHECK -->
     <!-- ===================================================================== -->
     <main id="view-quickcheck" class="max-w-7xl mx-auto p-3 sm:p-5 space-y-3">
-
-        <!-- Prominent Seed Banner -->
-        <div id="empty-db-banner" class="hidden bg-gradient-to-r from-emerald-600 to-teal-700 text-white p-4 sm:p-5 rounded-2xl shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div class="space-y-1">
-                <div class="flex items-center gap-2 font-bold text-base">
-                    <i data-lucide="sparkles" class="w-5 h-5"></i>
-                    <span>เชื่อมต่อ Supabase สำเร็จ! ตารางสินค้ายังว่างอยู่</span>
-                </div>
-                <p class="text-xs sm:text-sm text-emerald-50">
-                    กดปุ่มด้านขวาเพื่อนำเข้าข้อมูลสินค้าตั้งต้นทั้ง 128 รายการ (ครบทั้ง 4 หมวดหมู่ พร้อมบาร์โค้ดและราคาทุนหลังบ้าน) เข้าสู่ฐานข้อมูลทันที
-                </p>
-            </div>
-            <button onclick="confirmSeedDatabase()" class="w-full sm:w-auto px-5 py-3 bg-white text-emerald-800 hover:bg-emerald-50 active:scale-95 rounded-xl font-bold text-xs sm:text-sm shadow-sm transition whitespace-nowrap flex items-center justify-center gap-2">
-                <span>⬆️ โยนข้อมูลสินค้าตั้งต้น (128 รายการ) ขึ้น Supabase</span>
-            </button>
-        </div>
 
         <!-- Sticky Quick Search & One-Tap Filter Bar -->
         <div class="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200 shadow-xs space-y-3">
@@ -161,80 +139,6 @@
             <!-- Product Cards injected by JS -->
         </div>
     </main>
-
-    <!-- ===================================================================== -->
-    <!-- MODAL: SUPABASE CONFIGURATION & SEED DATA -->
-    <!-- ===================================================================== -->
-    <div id="modal-config" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl border border-slate-200 space-y-4">
-            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
-                        <i data-lucide="database" class="w-5 h-5"></i>
-                    </div>
-                    <div>
-                        <h3 class="font-bold text-slate-900 text-sm">ตั้งค่าการเชื่อมต่อ Supabase</h3>
-                        <p class="text-[11px] text-slate-500">ซิงค์ยอดสต๊อกออนไลน์แบบ Real-time</p>
-                    </div>
-                </div>
-                <button onclick="closeModal('modal-config')" class="text-slate-400 hover:text-slate-600 p-1">
-                    <i data-lucide="x" class="w-5 h-5"></i>
-                </button>
-            </div>
-
-            <div class="space-y-3">
-                <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Project URL</label>
-                    <input type="text" id="input-supabase-url" placeholder="https://xxxxxxxxxxxx.supabase.co"
-                        class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500">
-                </div>
-                <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Anon Public Key</label>
-                    <input type="password" id="input-supabase-key" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-                        class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500">
-                </div>
-                <div class="flex items-center justify-between pt-1">
-                    <button onclick="clearSupabaseConfig()" class="text-xs text-rose-600 hover:underline font-medium">
-                        ล้างค่า (กลับไปโหมดจำลอง)
-                    </button>
-                    <button onclick="saveSupabaseConfig()" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs transition">
-                        บันทึกและเชื่อมต่อ
-                    </button>
-                </div>
-            </div>
-
-            <!-- Backup Seed Action inside Settings -->
-            <div class="pt-3 border-t border-slate-100 space-y-2">
-                <p class="text-[11px] font-semibold text-slate-500">เครื่องมือจัดการข้อมูลตั้งต้นใน Supabase:</p>
-                <button onclick="confirmSeedDatabase()" id="btn-modal-seed" class="w-full py-2.5 px-4 bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-emerald-800 border border-slate-200 hover:border-emerald-300 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2">
-                    <span>⬆️ โยนข้อมูลสินค้าตั้งต้น (128 รายการ) ขึ้น Supabase</span>
-                </button>
-            </div>
-        </div>
-    </div>
-
-    <!-- ===================================================================== -->
-    <!-- MODAL: CONFIRM SEED DATABASE -->
-    <!-- ===================================================================== -->
-    <div id="modal-confirm-seed" class="hidden fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl border border-slate-200 space-y-4">
-            <div class="flex items-center gap-3 text-emerald-700">
-                <div class="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center shrink-0">
-                    <i data-lucide="upload-cloud" class="w-5 h-5"></i>
-                </div>
-                <h3 class="font-bold text-slate-900 text-sm">ยืนยันโยนข้อมูลตั้งต้น 128 รายการ?</h3>
-            </div>
-            <p class="text-xs text-slate-600 leading-relaxed">
-                ระบบจะเพิ่มรายการสินค้าทั้ง 128 รายการ (4 หมวดหมู่ พร้อมบาร์โค้ดและราคาทุนหลังบ้าน) เข้าสู่ตาราง <code class="bg-slate-100 px-1 rounded">products</code> ใน Supabase ของคุณ หากมีข้อมูลเดิมอยู่แล้วอาจทำให้เกิดรายการซ้ำ ต้องการดำเนินการต่อหรือไม่?
-            </p>
-            <div class="flex justify-end gap-2">
-                <button onclick="closeModal('modal-confirm-seed')" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100">ยกเลิก</button>
-                <button onclick="executeSeedDatabase()" id="btn-confirm-seed-exec" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5">
-                    <span>ยืนยันนำเข้าข้อมูล</span>
-                </button>
-            </div>
-        </div>
-    </div>
 
     <!-- ===================================================================== -->
     <!-- MODAL: ADD NEW PRODUCT (เพิ่มสินค้าใหม่) -->
@@ -321,9 +225,8 @@
         </div>
     </div>
 
-    <!-- JavaScript Modules (Loaded in order) -->
+    <!-- JavaScript Modules -->
     <script src="config.js"></script>
-    <script src="products.js"></script>
     <script src="app.js"></script>
 </body>
 </html>
